@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Environment files
+.env
+.env.local
+.env.production
+
+# Certificates & keys (development only)
+broker/certs/*.key
+broker/certs/*.pem
+broker/certs/*.crt
+broker/certs/*.srl
+
+# Database data & logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+postgres_data/
+redis_data/
+mosquitto_data/
+
+# OS Files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# IDE
+.vscode/
+.idea/

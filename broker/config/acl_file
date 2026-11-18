@@ -1,0 +1,15 @@
+# Cardio-EWS Mosquitto ACL Configuration
+
+# Simulator user can publish to telemetry topics
+user cardio_simulator
+topic write cardio/v1/devices/+/vitals
+topic write cardio/v1/devices/+/ecg
+topic write cardio/v1/devices/+/status
+topic read cardio/v1/simulation/control
+
+# Ingestion backend service can read all telemetry and publish control
+user cardio_ingestion
+topic read cardio/v1/devices/+/vitals
+topic read cardio/v1/devices/+/ecg
+topic read cardio/v1/devices/+/status
+topic write cardio/v1/simulation/control

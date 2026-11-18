@@ -1,0 +1,29 @@
+# Cardio-EWS Development Overrides
+# docker-compose.dev.yml
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    volumes:
+      - ./apps/api/src:/app/apps/api/src:ro
+      - ./rules:/app/rules:ro
+    environment:
+      - NODE_ENV=development
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+    volumes:
+      - ./apps/dashboard/src:/app/apps/dashboard/src:ro
+    environment:
+      - NODE_ENV=development
+
+  simulator:
+    volumes:
+      - ./services/simulator:/app:ro
+
+  signal-service:
+    volumes:
+      - ./services/signal-service:/app:ro

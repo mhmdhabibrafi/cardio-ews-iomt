@@ -1,0 +1,6 @@
+numpy>=2.0.0
+scipy>=1.14.0
+neurokit2>=0.3.0
+paho-mqtt>=2.0.0
+requests>=2.31.0
+pytest>=8.0.0

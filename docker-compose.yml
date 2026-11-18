@@ -1,0 +1,281 @@
+services:
+  # ==========================================
+  # 1. Edge Ingestion & Broker
+  # ==========================================
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: cardio_mosquitto
+    restart: unless-stopped
+    volumes:
+      - ./broker/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./broker/config/acl_file:/mosquitto/config/acl_file:ro
+      - ./broker/certs:/mosquitto/certs:ro
+      - mosquitto_data:/mosquitto/data
+    networks:
+      - net_edge
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:8883:8883"
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/#' -C 1 -u cardio_simulator -P sim_mqtt_secret_2026 || exit 0"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  simulator:
+    build:
+      context: .
+      dockerfile: services/simulator/Dockerfile
+    container_name: cardio_simulator
+    restart: unless-stopped
+    environment:
+      - MQTT_BROKER_HOST=mosquitto
+      - MQTT_BROKER_PORT=1883
+      - API_URL=http://api:4000
+    networks:
+      - net_edge
+      - net_app
+    depends_on:
+      mosquitto:
+        condition: service_started
+      api:
+        condition: service_started
+
+  ingestion:
+    build:
+      context: .
+      dockerfile: services/ingestion/Dockerfile
+    container_name: cardio_ingestion
+    restart: unless-stopped
+    environment:
+      - MQTT_BROKER_HOST=mosquitto
+      - MQTT_BROKER_PORT=1883
+      - MQTT_USERNAME=cardio_simulator
+      - MQTT_PASSWORD=sim_mqtt_secret_2026
+      - API_URL=http://api:4000
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - DATABASE_URL=postgresql://cardio_admin:cardio_secure_dev_pass_2026@postgres:5432/cardio_ews
+    networks:
+      - net_edge
+      - net_app
+      - net_data
+    depends_on:
+      mosquitto:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ==========================================
+  # 2. Storage & Queue Infrastructure
+  # ==========================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: cardio_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cardio_ews
+      POSTGRES_USER: cardio_admin
+      POSTGRES_PASSWORD: cardio_secure_dev_pass_2026
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d
+    networks:
+      - net_data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cardio_admin -d cardio_ews"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: cardio_redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - net_data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ==========================================
+  # 3. Processing Services & Workers
+  # ==========================================
+  signal-service:
+    build:
+      context: .
+      dockerfile: services/signal-service/Dockerfile
+    container_name: cardio_signal_service
+    restart: unless-stopped
+    environment:
+      - SIGNAL_SERVICE_HOST=0.0.0.0
+      - SIGNAL_SERVICE_PORT=8001
+    networks:
+      - net_app
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8001/health\")'"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
+    container_name: cardio_worker
+    restart: unless-stopped
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - API_URL=http://api:4000
+      - SIGNAL_SERVICE_URL=http://signal-service:8001
+    networks:
+      - net_app
+      - net_data
+    depends_on:
+      redis:
+        condition: service_healthy
+      signal-service:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+  # ==========================================
+  # 4. Backend API & Web Dashboard
+  # ==========================================
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: cardio_api
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - API_PORT=4000
+      - API_HOST=0.0.0.0
+      - DATABASE_URL=postgresql://cardio_admin:cardio_secure_dev_pass_2026@postgres:5432/cardio_ews
+    networks:
+      - net_app
+      - net_data
+      - net_monitoring
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+    container_name: cardio_dashboard
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://localhost:4000
+    networks:
+      - net_front
+      - net_app
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+  # ==========================================
+  # 5. Local AI Runtime (Profile: ai)
+  # ==========================================
+  ollama:
+    image: ollama/ollama:latest
+    container_name: cardio_ollama
+    restart: unless-stopped
+    profiles: ["ai"]
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - net_ai
+    # Strict network isolation: no internet access during runtime
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list || exit 0"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+
+  llm-service:
+    build:
+      context: .
+      dockerfile: services/llm-service/Dockerfile
+    container_name: cardio_llm_service
+    restart: unless-stopped
+    profiles: ["ai"]
+    environment:
+      - LLM_ENABLED=true
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=llama3.2:3b
+    networks:
+      - net_app
+      - net_ai
+    depends_on:
+      - ollama
+
+  # ==========================================
+  # 6. Observability (Profile: monitoring)
+  # ==========================================
+  prometheus:
+    image: prom/prometheus:v2.50.1
+    container_name: cardio_prometheus
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - net_monitoring
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:10.3.3
+    container_name: cardio_grafana
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    networks:
+      - net_monitoring
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+
+# ==========================================
+# Networks Specification & Isolation
+# ==========================================
+networks:
+  net_front:
+    driver: bridge
+  net_edge:
+    driver: bridge
+  net_app:
+    driver: bridge
+  net_data:
+    driver: bridge
+  net_ai:
+    driver: bridge
+    internal: true # STRICT AIR-GAP: Container cannot egress to external internet
+  net_monitoring:
+    driver: bridge
+
+# ==========================================
+# Named Volumes
+# ==========================================
+volumes:
+  postgres_data:
+  redis_data:
+  mosquitto_data:
+  ollama_models:

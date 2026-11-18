@@ -1,0 +1,9 @@
+packages:
+  - 'apps/*'
+  - 'services/ingestion'
+  - 'services/worker'
+  - 'services/llm-service'
+  - 'packages/*'
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: true
