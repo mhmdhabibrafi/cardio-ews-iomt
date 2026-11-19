@@ -87,8 +87,8 @@ async function runAudit() {
     await sleep(1000);
 
     const canvasVisible = await page.isVisible('canvas');
-    const hrCardVisible = await page.locator('text=Heart Rate').isVisible();
-    const spo2CardVisible = await page.locator('text=SpO2').isVisible();
+    const hrCardVisible = await page.locator('text=Heart Rate').first().isVisible();
+    const spo2CardVisible = await page.locator('text="SpO2"').first().isVisible();
     recordResult('4. Live Monitoring & 250Hz ECG Canvas', canvasVisible && hrCardVisible && spo2CardVisible, 'Canvas and vital signs telemetry active');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02_live_monitor_desktop.png'), fullPage: true });
 
@@ -188,7 +188,7 @@ async function runAudit() {
     const aiTab = await page.locator('nav button:has-text("AI Explanation")');
     await aiTab.click();
     await sleep(800);
-    const disclaimerVisible = await page.locator('text=Batasan & Penafian Penelitian').isVisible().catch(() => false);
+    const disclaimerVisible = await page.locator('text=Batasan & Penafian Penelitian').first().isVisible().catch(() => false);
     recordResult('9. AI Explanation & Medical Disclaimer', disclaimerVisible, 'Non-diagnostic disclaimer and deterministic reasoning displayed');
 
     // ----------------------------------------------------
@@ -221,10 +221,11 @@ async function runAudit() {
     // TEST 13: Logout & Role-Based Access Control (VIEWER)
     // ----------------------------------------------------
     await page.setViewportSize({ width: 1280, height: 800 });
+    await sleep(1000);
     const logoutBtn = await page.locator('#sidebar-logout-btn');
     if (await logoutBtn.isVisible()) {
       await logoutBtn.click();
-      await sleep(1000);
+      await sleep(1200);
     }
     const loggedOutVisible = await page.isVisible('#login-username');
     recordResult('13. Logout Workflow Succeeded', loggedOutVisible, 'Session terminated and login screen presented');
