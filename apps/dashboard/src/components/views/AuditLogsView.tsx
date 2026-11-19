@@ -135,9 +135,9 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ auditLogs, apiUrl 
 
       {/* Audit Trail Table */}
       <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C2E] shadow-soft">
-        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80 max-h-[500px] overflow-y-auto">
           <table className="w-full text-left font-mono text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+            <thead className="sticky top-0 bg-slate-100 dark:bg-[#0A1220] border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 z-10 shadow-sm">
               <tr>
                 <th className="p-3 font-semibold">WAKTU (LOKAL)</th>
                 <th className="p-3 font-semibold">AKSI / OPERASI</th>

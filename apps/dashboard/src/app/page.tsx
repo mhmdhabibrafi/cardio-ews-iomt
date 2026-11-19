@@ -74,46 +74,46 @@ export default function DashboardPage() {
     fetch(`${API_URL}/system/services`)
       .then((res) => res.json())
       .then((d) => setSystemServices(d.services || []))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
     fetch(`${API_URL}/subjects`)
       .then((res) => res.json())
       .then((d) => setSubjects(d.data || []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(`${API_URL}/devices`)
       .then((res) => res.json())
       .then((d) => setDevices(d.data || []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(`${API_URL}/simulation/scenarios`)
       .then((res) => res.json())
       .then((d) => setScenariosList(d.data || []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(`${API_URL}/alerts`)
       .then((res) => res.json())
       .then((d) => setAlerts(d.data || []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(`${API_URL}/rules`)
       .then((res) => res.json())
       .then((d) => setRules(d.data || []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetchServices();
 
     fetch(`${API_URL}/experiments`)
       .then((res) => res.json())
       .then((d) => setExperiments(d.data || []))
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(`${API_URL}/system/audit`)
       .then((res) => res.json())
       .then((d) => setAuditLogs(d.data || []))
-      .catch(() => {});
+      .catch(() => { });
   }, [fetchServices]);
 
   // 2. Real-time Server-Sent Events (SSE) Listener
@@ -134,7 +134,7 @@ export default function DashboardPage() {
             { ...envelope.payload, timestamp: envelope.timestamp },
           ]);
         }
-      } catch {}
+      } catch { }
     });
 
     sse.addEventListener('ecg_update', (e) => {
@@ -143,14 +143,14 @@ export default function DashboardPage() {
         if (envelope.subjectId === selectedSubjectId) {
           setEcgSamples(envelope.payload.samples || []);
         }
-      } catch {}
+      } catch { }
     });
 
     sse.addEventListener('alert_generated', (e) => {
       try {
         const newAlert = JSON.parse(e.data);
         setAlerts((prev) => [newAlert, ...prev.filter((a) => a.id !== newAlert.id).slice(0, 99)]);
-      } catch {}
+      } catch { }
     });
 
     sse.addEventListener('simulation_state_change', (e) => {
@@ -160,7 +160,7 @@ export default function DashboardPage() {
           setSimStatus(session.status);
           setActiveScenario(session.scenarioId);
         }
-      } catch {}
+      } catch { }
     });
 
     sse.onerror = () => {
@@ -414,7 +414,7 @@ export default function DashboardPage() {
         />
 
         {/* View Content Main Scrollable Container */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-12 space-y-6">
           {activeTab === 'overview' && (
             <OverviewView
               subjectsCount={subjects.length || 5}

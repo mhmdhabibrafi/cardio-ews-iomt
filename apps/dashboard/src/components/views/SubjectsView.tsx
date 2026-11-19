@@ -186,7 +186,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 font-mono text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5 font-mono text-xs">
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
             <span className="text-slate-400 block text-[11px] mb-1">Baseline HR</span>
             <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">72 bpm</span>
@@ -226,9 +226,9 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
           <span className="text-xs font-mono text-slate-400">Pembaruan Waktu Nyata via SSE</span>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80 max-h-[420px] overflow-y-auto">
           <table className="w-full text-left font-mono text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+            <thead className="sticky top-0 bg-slate-50 dark:bg-[#0A1220] border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 z-10 shadow-sm">
               <tr>
                 <th className="p-3 font-semibold">WAKTU (LOKAL)</th>
                 <th className="p-3 font-semibold">HEART RATE</th>

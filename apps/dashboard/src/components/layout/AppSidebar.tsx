@@ -93,21 +93,26 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       }`}
     >
       {/* Sidebar Header: Brand & Collapse Toggle */}
-      <div className="h-[72px] px-4 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3 overflow-hidden">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-teal-500 p-0.5 shadow-soft shrink-0 flex items-center justify-center text-white">
+      <div className={`h-[72px] border-b border-slate-200/80 dark:border-slate-800/80 flex items-center shrink-0 ${
+        collapsed ? 'justify-center px-2' : 'justify-between px-4'
+      }`}>
+        {collapsed ? (
+          <button
+            id="sidebar-expand-btn"
+            onClick={onToggleCollapse}
+            className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-teal-500 p-0.5 shadow-soft flex items-center justify-center text-white hover:scale-105 active:scale-95 transition"
+            title="Klik untuk memperluas sidebar (CARDIO-EWS)"
+          >
             <MaterialIcon name="monitor_heart" size={24} filled />
-          </div>
+          </button>
+        ) : (
+          <>
+            <div className="flex items-center gap-3 overflow-hidden">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-teal-500 p-0.5 shadow-soft shrink-0 flex items-center justify-center text-white">
+                <MaterialIcon name="monitor_heart" size={24} filled />
+              </div>
 
-          <AnimatePresence>
-            {!collapsed && (
-              <motion.div
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.15 }}
-                className="overflow-hidden whitespace-nowrap"
-              >
+              <div className="overflow-hidden whitespace-nowrap">
                 <div className="font-heading font-extrabold text-sm tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
                   <span>CARDIO-EWS</span>
                   <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-brand-500/10 text-brand-600 dark:text-blue-400 font-bold">
@@ -117,18 +122,19 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 tracking-tight font-medium">
                   Cardiovascular Monitoring
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+              </div>
+            </div>
 
-        <button
-          onClick={onToggleCollapse}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition"
-          title={collapsed ? 'Perluas Sidebar' : 'Ciutkan Sidebar'}
-        >
-          <MaterialIcon name={collapsed ? 'chevron_right' : 'chevron_left'} size={18} />
-        </button>
+            <button
+              id="sidebar-collapse-btn"
+              onClick={onToggleCollapse}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition"
+              title="Ciutkan Sidebar"
+            >
+              <MaterialIcon name="chevron_left" size={18} />
+            </button>
+          </>
+        )}
       </div>
 
       {/* Navigation Group Items */}
@@ -152,13 +158,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                       collapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5 text-[13px]'
                     } ${
                       isActive
-                        ? 'bg-blue-50/90 dark:bg-blue-950/40 text-brand-700 dark:text-blue-300 font-semibold shadow-soft-sm'
+                        ? 'bg-blue-50/90 dark:bg-blue-950/50 text-brand-700 dark:text-blue-300 font-semibold shadow-soft-sm ring-1 ring-brand-500/20'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/60'
                     }`}
                     title={collapsed ? item.label : undefined}
                   >
-                    {/* Active Indicator Bar on left */}
-                    {isActive && (
+                    {/* Active Indicator Bar on left only when expanded */}
+                    {isActive && !collapsed && (
                       <motion.div
                         layoutId="sidebarActiveIndicator"
                         className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-brand-600 dark:bg-blue-400"
@@ -166,14 +172,20 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                       />
                     )}
 
-                    <MaterialIcon
-                      name={item.icon}
-                      size={20}
-                      filled={isActive}
-                      className={`shrink-0 transition-transform group-hover:scale-105 ${
-                        isActive ? 'text-brand-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
-                      }`}
-                    />
+                    {/* Icon container with anchored notification dot */}
+                    <div className="relative inline-flex items-center justify-center shrink-0">
+                      <MaterialIcon
+                        name={item.icon}
+                        size={20}
+                        filled={isActive}
+                        className={`transition-transform group-hover:scale-105 ${
+                          isActive ? 'text-brand-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
+                        }`}
+                      />
+                      {collapsed && item.badge !== undefined && item.badge > 0 && (
+                        <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900 animate-pulse"></span>
+                      )}
+                    </div>
 
                     {!collapsed && (
                       <span className="truncate flex-1 text-left">{item.label}</span>
@@ -184,18 +196,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                         {item.badge}
                       </span>
                     )}
-
-                    {collapsed && item.badge !== undefined && item.badge > 0 && (
-                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900"></span>
-                    )}
                   </button>
 
                   {/* Floating Tooltip in Collapsed Mode */}
                   {collapsed && (
-                    <div className="absolute left-full ml-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-semibold whitespace-nowrap shadow-soft-lg pointer-events-none opacity-0 group-hover/navitem:opacity-100 transition-opacity z-50">
-                      {item.label}
+                    <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold whitespace-nowrap shadow-soft-lg pointer-events-none opacity-0 group-hover/navitem:opacity-100 transition-opacity z-50 flex items-center gap-1.5 border border-slate-700">
+                      <span>{item.label}</span>
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span className="ml-1.5 px-1.5 py-0.2 rounded bg-rose-500 text-[10px] font-mono">
+                        <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-[10px] font-mono font-bold">
                           {item.badge}
                         </span>
                       )}
@@ -208,15 +216,32 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         ))}
       </nav>
 
-      {/* User Profile Card & Logout Footer */}
-      <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/40">
-        <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-3'}`}>
-          <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-brand-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-soft">
+      {/* User Profile Card & Logout Footer (shrink-0 ensures never cut off at bottom) */}
+      <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/40 shrink-0">
+        {collapsed ? (
+          <div className="flex flex-col items-center gap-2">
+            <div
+              className="w-9 h-9 rounded-full bg-gradient-to-br from-brand-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-soft cursor-pointer"
+              title={`${user?.username || 'admin'} (${user?.role || 'ADMIN'})`}
+            >
               {user?.username ? user.username.substring(0, 2).toUpperCase() : 'AD'}
             </div>
+            <button
+              id="sidebar-logout-btn"
+              onClick={onLogout}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              title="Keluar dari Stasiun Klinis"
+            >
+              <MaterialIcon name="logout" size={18} />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 overflow-hidden">
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-brand-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-soft">
+                {user?.username ? user.username.substring(0, 2).toUpperCase() : 'AD'}
+              </div>
 
-            {!collapsed && (
               <div className="overflow-hidden">
                 <div id="sidebar-username" className="text-xs font-bold text-slate-900 dark:text-white truncate">
                   {user?.username || 'admin'}
@@ -226,18 +251,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   <span>{user?.role || 'ADMIN'}</span>
                 </div>
               </div>
-            )}
-          </div>
+            </div>
 
-          <button
-            id="sidebar-logout-btn"
-            onClick={onLogout}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-            title="Keluar dari Stasiun Klinis"
-          >
-            <MaterialIcon name="logout" size={18} />
-          </button>
-        </div>
+            <button
+              id="sidebar-logout-btn"
+              onClick={onLogout}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              title="Keluar dari Stasiun Klinis"
+            >
+              <MaterialIcon name="logout" size={18} />
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );
