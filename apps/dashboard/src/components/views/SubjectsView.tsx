@@ -189,15 +189,25 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5 font-mono text-xs">
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
             <span className="text-slate-400 block text-[11px] mb-1">Baseline HR</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">72 bpm</span>
+            <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">
+              {activeSubject.baselineHr ?? 72} bpm
+            </span>
           </div>
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
-            <span className="text-slate-400 block text-[11px] mb-1">Baseline Blood Pressure</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">120/80 mmHg</span>
+            <span className="text-slate-400 block text-[11px] mb-1">Baseline Tensi</span>
+            <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">
+              {activeSubject.baselineBp ||
+                (activeSubject.baselineSbp && activeSubject.baselineDbp
+                  ? `${activeSubject.baselineSbp}/${activeSubject.baselineDbp}`
+                  : '120/80')}{' '}
+              mmHg
+            </span>
           </div>
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
             <span className="text-slate-400 block text-[11px] mb-1">Baseline SpO2</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">98 %</span>
+            <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">
+              {activeSubject.baselineSpo2 ?? 98} %
+            </span>
           </div>
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
             <span className="text-slate-400 block text-[11px] mb-1">Status Sadapan</span>

@@ -41,7 +41,7 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
     name: `Pasien Virtual ${selectedSubjectId}`,
     age: 58,
     gender: 'Laki-laki',
-    room: 'ICU Bed 01',
+    room: 'Bangsal Non-ICU · Pemulihan 01',
     diagnosis: 'Pasca Angioplasti Koroner & Hipertensi',
     baselineHr: 74,
     baselineBp: '120/80',
@@ -55,7 +55,7 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
     'Oksigen nasal kanul 4 Lpm terpasang, saturasi membaik',
     'Posisi pasien semi-fowler, verifikasi elektroda sadapan',
     'Instruksi dokter jaga: evaluasi EKG ulang dalam 15 menit',
-    'Parameter hemodinamik diverifikasi oleh perawat ICU',
+    'Parameter hemodinamik diverifikasi oleh perawat jaga bangsal',
   ];
 
   const handleConfirmAck = () => {

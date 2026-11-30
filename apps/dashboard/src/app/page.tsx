@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { AppSidebar, NavTabId } from '@/components/layout/AppSidebar';
+import { AppSidebar, NavTabId, WorkspaceId, getWorkspaceForTab } from '@/components/layout/AppSidebar';
 import { AppTopbar } from '@/components/layout/AppTopbar';
+import { MaterialIcon } from '@/components/ui/MaterialIcon';
 import { LoginView } from '@/components/views/LoginView';
 import { OverviewView } from '@/components/views/OverviewView';
 import { LiveMonitorView } from '@/components/views/LiveMonitorView';
@@ -512,12 +513,10 @@ export default function DashboardPage() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
       if (e.key === '1') setActiveTab('live-monitor');
-      else if (e.key === '2') setActiveTab('overview');
-      else if (e.key === '3') setActiveTab('alerts');
-      else if (e.key === '4') setActiveTab('simulation-control');
-      else if (e.key === '5') setActiveTab('experiment-lab');
-      else if (e.key === '6') setActiveTab('analytics');
-      else if (e.key === '7') setActiveTab('reports');
+      else if (e.key === '2') setActiveTab('alerts');
+      else if (e.key === '3') setActiveTab('simulation-control');
+      else if (e.key === '4') setActiveTab('subjects');
+      else if (e.key === '5') setActiveTab('system-health');
       else if (e.key === 'a' || e.key === 'A') {
         // Quick acknowledge top alert
         const topUnack = alerts.find((a) => !a.acknowledged && a.severity !== 'NORMAL');
@@ -581,36 +580,70 @@ export default function DashboardPage() {
 
   const breadcrumbs = useMemo(() => {
     switch (activeTab) {
-      case 'overview':
-        return ['Overview', 'Dashboard'];
       case 'live-monitor':
-        return ['Monitoring', 'Live Waveform'];
-      case 'subjects':
-        return ['Overview', 'Virtual Subjects'];
-      case 'devices':
-        return ['Monitoring', 'IoMT Devices'];
+        return ['Pantau Live', 'Monitor ECG & Vital'];
+      case 'overview':
+        return ['Pantau Live', 'Ringkasan Stasiun'];
       case 'alerts':
-        return ['Monitoring', 'Alert Management'];
+        return ['Peringatan & AI', 'Daftar Peringatan'];
       case 'ai-explanation':
-        return ['Monitoring', 'AI Explanation'];
+        return ['Peringatan & AI', 'Penjelasan AI Lokal'];
       case 'simulation-control':
-        return ['Research', 'Simulation Controls'];
+        return ['Simulasi & Uji TA', 'Kontrol Skenario'];
       case 'experiment-lab':
-        return ['Research', 'Experiment Lab'];
+        return ['Simulasi & Uji TA', 'Lab Eksperimen'];
       case 'analytics':
-        return ['Research', 'Analytics'];
+        return ['Simulasi & Uji TA', 'Analitik'];
       case 'reports':
-        return ['Research', 'Exports & Reports'];
+        return ['Simulasi & Uji TA', 'Laporan & Ekspor'];
+      case 'subjects':
+        return ['Pasien & Sensor', 'Daftar Pasien Virtual'];
+      case 'devices':
+        return ['Pasien & Sensor', 'Sensor IoMT'];
       case 'system-health':
-        return ['System', 'System Health'];
+        return ['Sistem & Keamanan', 'Kesehatan Layanan'];
       case 'audit-logs':
-        return ['System', 'Audit Logs'];
+        return ['Sistem & Keamanan', 'Jejak Audit'];
       case 'settings':
-        return ['System', 'Settings & Audit'];
+        return ['Sistem & Keamanan', 'Aturan Rule Engine'];
       default:
-        return ['Station'];
+        return ['Stasiun'];
     }
   }, [activeTab]);
+
+  const activeWorkspace: WorkspaceId = useMemo(() => getWorkspaceForTab(activeTab), [activeTab]);
+
+  const workspaceSubtabs: Record<
+    WorkspaceId,
+    Array<{ id: NavTabId; label: string; icon: string; badge?: number }>
+  > = useMemo(
+    () => ({
+      monitor: [
+        { id: 'live-monitor', label: 'Monitor ECG & Vital Live', icon: 'monitor_heart' },
+        { id: 'overview', label: 'Ringkasan Stasiun', icon: 'dashboard' },
+      ],
+      'alerts-ai': [
+        { id: 'alerts', label: 'Daftar Peringatan', icon: 'notifications_active', badge: unackAlertsCount },
+        { id: 'ai-explanation', label: 'Penjelasan AI Lokal', icon: 'neurology' },
+      ],
+      research: [
+        { id: 'simulation-control', label: 'Kontrol Skenario', icon: 'speed' },
+        { id: 'experiment-lab', label: 'Lab Eksperimen', icon: 'science' },
+        { id: 'analytics', label: 'Analitik', icon: 'analytics' },
+        { id: 'reports', label: 'Laporan & Ekspor', icon: 'download' },
+      ],
+      patients: [
+        { id: 'subjects', label: 'Daftar Pasien Virtual', icon: 'groups' },
+        { id: 'devices', label: 'Perangkat Sensor IoMT', icon: 'sensors' },
+      ],
+      system: [
+        { id: 'system-health', label: 'Kesehatan Layanan', icon: 'monitoring' },
+        { id: 'audit-logs', label: 'Jejak Audit (RBAC)', icon: 'history' },
+        { id: 'settings', label: 'Aturan Rule Engine', icon: 'rule' },
+      ],
+    }),
+    [unackAlertsCount]
+  );
 
   // Render Login View if not authenticated
   if (!isLoggedIn) {
@@ -626,7 +659,7 @@ export default function DashboardPage() {
 
   return (
     <div className="flex flex-1 min-h-0 bg-[#F7F9FC] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
-      {/* Desktop Sidebar */}
+      {/* Sidebar */}
       <AppSidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -635,6 +668,8 @@ export default function DashboardPage() {
         user={user}
         onLogout={handleLogout}
         unacknowledgedAlertsCount={unackAlertsCount}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
       {/* Mobile Drawer Backdrop */}
@@ -663,6 +698,37 @@ export default function DashboardPage() {
           onNavigateToAlerts={() => setActiveTab('alerts')}
           onToggleMobileSidebar={() => setMobileSidebarOpen(!mobileSidebarOpen)}
         />
+
+        {/* Workspace Sub-Navigation Strip */}
+        <div className="border-b border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-[#0E1626]/70 backdrop-blur-sm px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
+          {workspaceSubtabs[activeWorkspace].map((sub) => {
+            const isSubActive = activeTab === sub.id;
+            return (
+              <button
+                key={sub.id}
+                id={`subtab-${sub.id}`}
+                onClick={() => setActiveTab(sub.id)}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                  isSubActive
+                    ? 'bg-brand-600 text-white shadow-soft-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                <MaterialIcon name={sub.icon} size={16} filled={isSubActive} />
+                <span>{sub.label}</span>
+                {sub.badge !== undefined && sub.badge > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                      isSubActive ? 'bg-white/20 text-white' : 'bg-rose-500 text-white'
+                    }`}
+                  >
+                    {sub.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
         {/* View Content Main Scrollable Container */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-12 space-y-6">

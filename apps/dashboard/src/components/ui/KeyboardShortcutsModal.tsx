@@ -24,16 +24,14 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
   if (!isOpen) return null;
 
   const shortcuts = [
-    { key: 'Space', desc: 'Jeda / Lanjutkan visual osiloskop gelombang ECG' },
+    { key: 'Space', desc: 'Jeda / Lanjutkan simulasi gelombang ECG' },
     { key: 'M', desc: 'Bungkam / Aktifkan audio QRS beep & alarm' },
-    { key: 'A', desc: 'Acknowledge peringatan klinis aktif' },
-    { key: '1', desc: 'Buka Live Patient Monitoring' },
-    { key: '2', desc: 'Buka Cardiovascular Overview' },
-    { key: '3', desc: 'Buka Alert Management' },
-    { key: '4', desc: 'Buka Simulation Controls' },
-    { key: '5', desc: 'Buka Experiment Lab' },
-    { key: '6', desc: 'Buka Research Analytics' },
-    { key: '7', desc: 'Buka Research Reports & Exports' },
+    { key: 'A', desc: 'Konfirmasi (Acknowledge) peringatan aktif' },
+    { key: '1', desc: 'Menu 1: Pantau Live (ECG & Tanda Vital)' },
+    { key: '2', desc: 'Menu 2: Peringatan & Penjelasan AI Lokal' },
+    { key: '3', desc: 'Menu 3: Simulasi & Uji Eksperimen TA' },
+    { key: '4', desc: 'Menu 4: Pasien Virtual & Sensor IoMT' },
+    { key: '5', desc: 'Menu 5: Kesehatan Sistem, Audit & Aturan' },
     { key: '?', desc: 'Buka panduan pintasan tombol ini' },
     { key: 'Esc', desc: 'Tutup jendela dialog / modal' },
   ];
