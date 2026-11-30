@@ -209,7 +209,7 @@
     "parameter": "rmssdMs",
     "operator": "GT",
     "threshold": 80,
-    "durationSeconds": 0,
+    "durationSeconds": 3,
     "severity": "WARNING",
     "reviewStatus": "APPROVED"
   },
@@ -222,7 +222,7 @@
     "parameter": "rrStdMs",
     "operator": "GT",
     "threshold": 90,
-    "durationSeconds": 0,
+    "durationSeconds": 3,
     "severity": "WARNING",
     "reviewStatus": "APPROVED"
   }

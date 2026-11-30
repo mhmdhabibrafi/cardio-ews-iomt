@@ -47,39 +47,61 @@ class EcgSignalProcessor:
         3. Moving window integration
         4. Peak thresholding
         """
-        # Try NeuroKit2 first if available
-        if NEUROKIT_AVAILABLE and len(cleaned) >= fs:
+        # Try NeuroKit2 first if available (only for longer segments >= 4s where adaptive threshold converges)
+        raw_peaks: List[int] = []
+        if NEUROKIT_AVAILABLE and len(cleaned) >= 4 * fs:
             try:
                 _, rpeaks = nk.ecg_peaks(cleaned, sampling_rate=fs, method='pantompkins1985')
                 peaks = rpeaks.get('ECG_R_Peaks', [])
                 if len(peaks) > 0:
-                    return [int(p) for p in peaks if not np.isnan(p)]
+                    raw_peaks = [int(p) for p in peaks if not np.isnan(p)]
             except Exception:
-                pass  # Fall back to SciPy Pan-Tompkins implementation
+                raw_peaks = []
 
-        # Fallback SciPy-based Pan-Tompkins implementation
-        diff = np.diff(cleaned)
-        squared = diff ** 2
-        window_size = int(0.12 * fs)  # 120 ms window
-        kernel = np.ones(window_size) / window_size
-        integrated = np.convolve(squared, kernel, mode='same')
+        # SciPy Pan-Tompkins implementation (robust for both short 2s streaming segments and long segments)
+        if not raw_peaks:
+            diff = np.diff(cleaned)
+            squared = diff ** 2
+            window_size = max(1, int(0.12 * fs))  # 120 ms moving integration window
+            kernel = np.ones(window_size) / window_size
+            integrated = np.convolve(squared, kernel, mode='same')
 
-        min_distance = int(0.25 * fs)  # Minimum 250 ms between R peaks (max 240 bpm)
-        threshold = 0.35 * np.max(integrated) if np.max(integrated) > 0 else 0.1
+            min_distance = int(0.25 * fs)  # Minimum 250 ms between R peaks (max 240 bpm)
+            threshold = 0.35 * np.max(integrated) if np.max(integrated) > 0 else 0.1
 
-        peaks, _ = signal.find_peaks(integrated, distance=min_distance, height=threshold)
+            peaks, _ = signal.find_peaks(integrated, distance=min_distance, height=threshold)
+            raw_peaks = [int(p) for p in peaks]
 
-        # Refine peaks to find exact local maxima on the original cleaned ECG signal
-        refined_peaks = []
+        # Refine peaks to exact local maxima on cleaned ECG & reject low-amplitude T-wave false positives
+        refined_peaks: List[int] = []
         search_radius = int(0.06 * fs)  # 60 ms search radius
-        for p in peaks:
+        for p in raw_peaks:
             start = max(0, p - search_radius)
             end = min(len(cleaned), p + search_radius)
             if end > start:
                 exact_peak = start + int(np.argmax(cleaned[start:end]))
                 refined_peaks.append(exact_peak)
 
-        return sorted(list(set(refined_peaks)))
+        refined_peaks = sorted(list(set(refined_peaks)))
+        if not refined_peaks:
+            return []
+
+        peak_amps = [float(cleaned[p]) for p in refined_peaks]
+        max_amp = max(peak_amps) if peak_amps else 0.0
+        min_distance = int(0.25 * fs)
+
+        filtered_peaks: List[int] = []
+        for p in refined_peaks:
+            if max_amp > 0 and float(cleaned[p]) < 0.45 * max_amp:
+                continue  # Reject T-wave / P-wave false peaks
+            if filtered_peaks and (p - filtered_peaks[-1]) < min_distance:
+                # Keep the taller peak within refractory window
+                if cleaned[p] > cleaned[filtered_peaks[-1]]:
+                    filtered_peaks[-1] = p
+            else:
+                filtered_peaks.append(p)
+
+        return filtered_peaks
 
     def assess_quality(self, raw_samples: np.ndarray, r_peaks: List[int], fs: int) -> Dict[str, Any]:
         """
