@@ -20,11 +20,16 @@ import {
 import {
   AlertRecord,
   ExperimentRun,
+  RuleDefinition,
   ScenarioId,
+  SignalFeatures,
   SimulationSession,
   VitalSignsPayload,
 } from '@cardio-ews/shared-types';
+import { CardioRuleEngine } from '@cardio-ews/rule-engine';
+import { LocalLlmService } from '@cardio-ews/llm-service';
 import { db } from './storage/db';
+import { runControlledExperiment } from './experimentRunner';
 
 // ------------------------------------------
 // Prometheus Metrics Configuration
@@ -73,16 +78,84 @@ export function broadcastEvent(event: string, data: unknown) {
 }
 
 // ------------------------------------------
-// Load Rules
+// Load Rules, Rule Engine, & Local LLM Service
 // ------------------------------------------
-const rulesPath = path.resolve(__dirname, '../../../rules/cardio_rules_v1.json');
-let standardRules: unknown[] = [];
-try {
-  if (fs.existsSync(rulesPath)) {
-    standardRules = JSON.parse(fs.readFileSync(rulesPath, 'utf-8'));
+const SIGNAL_SERVICE_URL = process.env.SIGNAL_SERVICE_URL || 'http://127.0.0.1:8001';
+const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434';
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.2:3b';
+
+const candidateRulesPaths = [
+  path.resolve(__dirname, '../../../rules/cardio_rules_v1.json'),
+  path.resolve(__dirname, '../../../../rules/cardio_rules_v1.json'),
+  path.resolve(process.cwd(), 'rules/cardio_rules_v1.json'),
+];
+let standardRules: RuleDefinition[] = [];
+for (const p of candidateRulesPaths) {
+  try {
+    if (fs.existsSync(p)) {
+      standardRules = JSON.parse(fs.readFileSync(p, 'utf-8'));
+      break;
+    }
+  } catch (e) {
+    console.warn('[API] Could not read rules file:', e);
   }
-} catch (e) {
-  console.warn('[API] Could not read rules file:', e);
+}
+
+const liveRuleEngine = new CardioRuleEngine(standardRules, {
+  cooldownSeconds: 15,
+  hysteresisPercent: 3,
+});
+
+const defaultLlmService = new LocalLlmService({
+  baseUrl: OLLAMA_BASE_URL,
+  model: OLLAMA_MODEL,
+  enabled: process.env.LLM_ENABLED === 'true',
+});
+
+// Desired simulator control state synced to Python Simulator via /internal/simulation/desired-state
+interface DesiredDeviceControlState {
+  deviceId: string;
+  subjectId: string;
+  scenarioId: ScenarioId;
+  status: 'RUNNING' | 'PAUSED' | 'STOPPED';
+  config: SimulationSession['config'];
+  commandSeq: number;
+  updatedAt: string;
+}
+
+const desiredDeviceStates: Map<string, DesiredDeviceControlState> = new Map();
+let globalCommandSeq = 0;
+let lastTelemetryReceivedAt: number | null = null;
+
+function setDesiredDeviceState(
+  deviceId: string,
+  subjectId: string,
+  status: 'RUNNING' | 'PAUSED' | 'STOPPED',
+  scenarioId: ScenarioId,
+  config: SimulationSession['config']
+) {
+  globalCommandSeq += 1;
+  desiredDeviceStates.set(deviceId, {
+    deviceId,
+    subjectId,
+    scenarioId,
+    status,
+    config,
+    commandSeq: globalCommandSeq,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+async function probeHttpHealth(url: string, timeoutMs = 600): Promise<boolean> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 // ------------------------------------------
@@ -164,6 +237,20 @@ export async function buildApp(): Promise<FastifyInstance> {
         return reply.status(401).send({ error: 'Token autentikasi tidak valid atau belum disertakan' });
       }
     };
+  };
+
+  // ------------------------------------------
+  // Internal Service-to-Service Token Verification
+  // ------------------------------------------
+  const verifyInternalService = async (req: FastifyRequest, reply: FastifyReply) => {
+    const configuredToken = process.env.INTERNAL_SERVICE_TOKEN;
+    if (!configuredToken || process.env.NODE_ENV === 'test') {
+      return;
+    }
+    const provided = req.headers['x-internal-token'];
+    if (provided !== configuredToken) {
+      return reply.status(401).send({ error: 'Token layanan internal (X-Internal-Token) tidak valid' });
+    }
   };
 
   // ------------------------------------------
@@ -269,6 +356,11 @@ export async function buildApp(): Promise<FastifyInstance> {
         bodyTemperature: v.reading.bodyTemperature,
       })),
     };
+  });
+
+  app.get('/subjects/:id/signal-features', async (req: FastifyRequest<{ Params: { id: string } }>) => {
+    const features = db.getLatestSignalFeatures(req.params.id);
+    return { data: features };
   });
 
   app.get('/devices', async () => {
@@ -380,12 +472,17 @@ export async function buildApp(): Promise<FastifyInstance> {
 
     await db.createSimulationSession(session);
     await db.updateDeviceStatus(deviceId, 'ONLINE');
+    liveRuleEngine.resetSubject(subjectId);
+    setDesiredDeviceState(deviceId, subjectId, 'RUNNING', session.scenarioId, session.config);
 
     await db.logAudit({
+      userId: (req.user as any)?.id,
+      username: (req.user as any)?.username,
       action: 'SIMULATION_START',
       resourceType: 'SIMULATION',
       resourceId: session.id,
-      details: { scenarioId, subjectId, deviceId },
+      details: { scenarioId, subjectId, deviceId, config: session.config },
+      ipAddress: req.ip,
     });
 
     broadcastEvent('simulation_state_change', { session });
@@ -400,6 +497,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       if (!session) return reply.status(404).send({ error: 'Tidak ada sesi aktif untuk subjek ini' });
       session.status = 'PAUSED';
       await db.updateSimulationSession(session);
+      setDesiredDeviceState(session.deviceId, session.subjectId, 'PAUSED', session.scenarioId, session.config);
       broadcastEvent('simulation_state_change', { session });
       return reply.send({ message: 'Simulasi dijeda', session });
     }
@@ -414,6 +512,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       if (!session) return reply.status(404).send({ error: 'Tidak ada sesi dijeda untuk subjek ini' });
       session.status = 'RUNNING';
       await db.updateSimulationSession(session);
+      setDesiredDeviceState(session.deviceId, session.subjectId, 'RUNNING', session.scenarioId, session.config);
       broadcastEvent('simulation_state_change', { session });
       return reply.send({ message: 'Simulasi dilanjutkan', session });
     }
@@ -429,6 +528,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       session.endTime = new Date().toISOString();
       await db.updateSimulationSession(session);
       await db.updateDeviceStatus(session.deviceId, 'OFFLINE');
+      setDesiredDeviceState(session.deviceId, session.subjectId, 'STOPPED', session.scenarioId, session.config);
       broadcastEvent('simulation_state_change', { session });
       return reply.send({ message: 'Simulasi dihentikan', session });
     }
@@ -439,11 +539,22 @@ export async function buildApp(): Promise<FastifyInstance> {
     { preHandler: verifyRole(['ADMIN', 'RESEARCHER']) },
     async (req, reply) => {
       const session = await db.getActiveSessionForSubject(req.body.subjectId);
+      const targetDeviceId =
+        session?.deviceId || `DEV-ECG-${req.body.subjectId.replace('SIM-', '') || '001'}`;
       if (session) {
         session.status = 'STOPPED';
         session.endTime = new Date().toISOString();
         await db.updateSimulationSession(session);
       }
+      liveRuleEngine.resetSubject(req.body.subjectId);
+      setDesiredDeviceState(targetDeviceId, req.body.subjectId, 'RUNNING', 'SC01_NORMAL', {
+        speed: 1.0,
+        noiseLevel: 0.0,
+        networkDelayMs: 0,
+        packetLossRate: 0.0,
+        duplicateRate: 0.0,
+        randomSeed: 42,
+      });
       broadcastEvent('simulation_reset', { subjectId: req.body.subjectId });
       return reply.send({ message: 'Simulasi berhasil di-reset' });
     }
@@ -452,6 +563,13 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.get('/simulation/sessions', async () => {
     const sessions = await db.getSimulationSessions();
     return { data: sessions };
+  });
+
+  app.get('/internal/simulation/desired-state', { preHandler: verifyInternalService }, async () => {
+    return {
+      commandSeq: globalCommandSeq,
+      devices: Array.from(desiredDeviceStates.values()),
+    };
   });
 
   // ------------------------------------------
@@ -518,7 +636,102 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   // ------------------------------------------
-  // 6. Experiment Laboratory
+  // 5b. Local LLM Explainable AI Endpoints
+  // ------------------------------------------
+  app.post<{
+    Body: {
+      alertId?: string;
+      subjectId?: string;
+      vitals?: VitalSignsPayload;
+      mode?: 'deterministic' | 'ollama';
+    };
+  }>('/ai/explain', async (req, reply) => {
+    const { alertId, subjectId = 'SIM-001', vitals, mode = 'deterministic' } = req.body || {};
+
+    let targetAlert: AlertRecord | null = null;
+    if (alertId) {
+      targetAlert = await db.getAlertById(alertId);
+    }
+
+    // If no existing alert record, evaluate latest vitals + ECG signal features with deterministic Rule Engine
+    if (!targetAlert) {
+      const latestVitalsRows = await db.getLatestVitals(subjectId, 1);
+      const effectiveVitals: VitalSignsPayload = vitals ||
+        latestVitalsRows[0]?.reading || {
+          heartRate: 75,
+          spO2: 98,
+          respiratoryRate: 16,
+          systolicBp: 120,
+          diastolicBp: 80,
+          bodyTemperature: 36.8,
+          signalQuality: 'good',
+          deviceStatus: 'ONLINE',
+        };
+
+      const signalFeatures = db.getLatestSignalFeatures(subjectId) || undefined;
+      const statelessEval = new CardioRuleEngine(standardRules, {
+        cooldownSeconds: 0,
+        hysteresisPercent: 0,
+      }).evaluate(subjectId, effectiveVitals, signalFeatures, Date.now());
+
+      targetAlert = {
+        id: crypto.randomUUID(),
+        subjectId,
+        deviceId: `DEV-ECG-${subjectId.replace('SIM-', '') || '001'}`,
+        sessionId: crypto.randomUUID(),
+        severity: statelessEval.severity,
+        ruleVersion: '1.0.0',
+        triggeredRules: statelessEval.triggeredRules,
+        summary: statelessEval.observations.join(' '),
+        vitalsSnapshot: effectiveVitals,
+        acknowledged: false,
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    const llmRunner =
+      mode === 'ollama'
+        ? new LocalLlmService({
+            baseUrl: OLLAMA_BASE_URL,
+            model: OLLAMA_MODEL,
+            timeoutMs: 8000,
+            enabled: true,
+          })
+        : new LocalLlmService({
+            baseUrl: OLLAMA_BASE_URL,
+            model: OLLAMA_MODEL,
+            enabled: false,
+          });
+
+    const { response, audit } = await llmRunner.explainAlert(targetAlert);
+    await db.insertLlmAudit(audit);
+
+    return reply.send({
+      data: {
+        explanation: response,
+        audit,
+        evaluatedAlert: {
+          id: targetAlert.id,
+          subjectId: targetAlert.subjectId,
+          severity: targetAlert.severity,
+          triggeredRules: targetAlert.triggeredRules,
+          vitalsSnapshot: targetAlert.vitalsSnapshot,
+        },
+        signalFeatures: db.getLatestSignalFeatures(targetAlert.subjectId),
+        runtimeUsed:
+          audit.validationStatus === 'VALID' ? `OLLAMA_LOCAL (${audit.modelName})` : 'DETERMINISTIC_SAFE_FALLBACK',
+        ollamaAttempted: mode === 'ollama',
+      },
+    });
+  });
+
+  app.get('/ai/audits', async () => {
+    const audits = await db.getLlmAudits(50);
+    return { data: audits };
+  });
+
+  // ------------------------------------------
+  // 6. Experiment Laboratory (Real Quantitative Runner)
   // ------------------------------------------
   app.get('/experiments', async () => {
     const exps = await db.getExperiments();
@@ -534,46 +747,40 @@ export async function buildApp(): Promise<FastifyInstance> {
     const { name, scenarioId, subjectCount, durationSeconds, randomSeed, withLlm } = parse.data;
     const scenarioMeta = SCENARIOS.find((s) => s.id === scenarioId);
 
-    const experiment: ExperimentRun = {
-      id: crypto.randomUUID(),
+    const experiment = await runControlledExperiment({
       name,
       scenarioId: scenarioId as ScenarioId,
       subjectCount,
       durationSeconds,
       randomSeed,
       withLlm,
-      ruleVersion: '1.0.0',
-      status: 'RUNNING',
-      startTime: new Date().toISOString(),
-      groundTruth: {
-        expectedSeverity: (scenarioMeta?.groundTruth as any) || 'NORMAL',
-        abnormalOnsetSeconds: scenarioId === 'SC01_NORMAL' ? undefined : 10,
-        description: scenarioMeta?.description || '',
-      },
-      metrics: {
-        totalMessagesExpected: Math.floor(durationSeconds * subjectCount),
-        totalMessagesReceived: Math.floor(durationSeconds * subjectCount),
-        packetLossRate: 0.0,
-        duplicateMessagesCount: 0,
-        detectionLatencyMs: scenarioId === 'SC01_NORMAL' ? null : 1240,
-        averageProcessingLatencyMs: 42.5,
-        p95ProcessingLatencyMs: 88.0,
-        confusionMatrix: {
-          truePositive: scenarioId === 'SC01_NORMAL' ? 0 : subjectCount,
-          falsePositive: 0,
-          trueNegative: scenarioId === 'SC01_NORMAL' ? subjectCount : 0,
-          falseNegative: 0,
-        },
-        precision: 1.0,
-        recall: 1.0,
-        f1Score: 1.0,
-        llmAverageLatencyMs: withLlm ? 1420 : undefined,
-        llmJsonValidationSuccessRate: withLlm ? 1.0 : undefined,
-      },
-    };
+      rules: standardRules,
+      expectedSeverity: (scenarioMeta?.groundTruth as any) || 'NORMAL',
+      scenarioDescription: scenarioMeta?.description || '',
+      llmService: withLlm ? defaultLlmService : undefined,
+    });
 
     await db.createExperiment(experiment);
-    return reply.status(201).send({ message: 'Eksperimen berhasil dibuat', data: experiment });
+
+    await db.logAudit({
+      userId: (req.user as any)?.id,
+      username: (req.user as any)?.username,
+      action: 'EXPERIMENT_RUN_COMPLETED',
+      resourceType: 'EXPERIMENT',
+      resourceId: experiment.id,
+      details: {
+        scenarioId,
+        subjectCount,
+        durationSeconds,
+        randomSeed,
+        withLlm,
+        f1Score: experiment.metrics?.f1Score,
+        detectionLatencyMs: experiment.metrics?.detectionLatencyMs,
+      },
+      ipAddress: req.ip,
+    });
+
+    return reply.status(201).send({ message: 'Eksperimen terkontrol berhasil dijalankan', data: experiment });
   });
 
   app.get('/experiments/:id', async (req: FastifyRequest<{ Params: { id: string } }>, reply) => {
@@ -587,13 +794,20 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (!exp) return reply.status(404).send({ error: 'Eksperimen tidak ditemukan' });
 
     if (req.query.format === 'csv') {
-      const csv = `ExperimentId,Name,ScenarioId,Duration,Precision,Recall,F1Score,DetectionLatencyMs\n${exp.id},"${exp.name}",${exp.scenarioId},${exp.durationSeconds},${exp.metrics?.precision},${exp.metrics?.recall},${exp.metrics?.f1Score},${exp.metrics?.detectionLatencyMs}`;
+      const m = exp.metrics;
+      const cm = m?.confusionMatrix;
+      const csv = [
+        'ExperimentId,Name,ScenarioId,SubjectCount,DurationSeconds,RandomSeed,Status,TP,FP,TN,FN,Precision,Recall,F1Score,DetectionLatencyMs,AvgProcessingLatencyMs,P95ProcessingLatencyMs,PacketLossRate',
+        `${exp.id},"${exp.name.replace(/"/g, '""')}",${exp.scenarioId},${exp.subjectCount},${exp.durationSeconds},${exp.randomSeed},${exp.status},${cm?.truePositive ?? 0},${cm?.falsePositive ?? 0},${cm?.trueNegative ?? 0},${cm?.falseNegative ?? 0},${m?.precision ?? 0},${m?.recall ?? 0},${m?.f1Score ?? 0},${m?.detectionLatencyMs ?? ''},${m?.averageProcessingLatencyMs ?? 0},${m?.p95ProcessingLatencyMs ?? 0},${m?.packetLossRate ?? 0}`,
+      ].join('\n');
       reply.header('Content-Type', 'text/csv');
       reply.header('Content-Disposition', `attachment; filename="experiment_${exp.id}.csv"`);
       return reply.send(csv);
     }
 
-    return { data: exp };
+    const payloadJson = JSON.stringify(exp);
+    const sha256 = crypto.createHash('sha256').update(payloadJson).digest('hex');
+    return { data: exp, integrity: { algorithm: 'SHA-256', checksum: sha256 } };
   });
 
   // ------------------------------------------
@@ -610,14 +824,47 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   app.get('/system/services', async () => {
+    const [signalUp, ollamaUp] = await Promise.all([
+      probeHttpHealth(`${SIGNAL_SERVICE_URL}/health`, 500),
+      probeHttpHealth(`${OLLAMA_BASE_URL}/api/tags`, 500),
+    ]);
+    const simStreaming =
+      lastTelemetryReceivedAt !== null && Date.now() - lastTelemetryReceivedAt < 10000;
+
     return {
       services: [
         { name: 'Fastify Backend API', status: 'ONLINE', port: process.env.API_PORT || 4000 },
-        { name: 'Database Service', status: 'ONLINE', type: db.isConnected() ? 'PostgreSQL' : 'Reactive Memory Store' },
-        { name: 'IoMT Python Simulator', status: 'READY', targetRate: '250 Hz' },
-        { name: 'Signal Processing Service', status: 'ONLINE', algorithms: ['Pan-Tompkins', 'Bandpass 0.5-40Hz', 'SQI'] },
-        { name: 'Rule Engine', status: 'ONLINE', ruleVersion: '1.0.0' },
-        { name: 'Local Ollama LLM Runtime', status: process.env.LLM_ENABLED === 'true' ? 'ACTIVE' : 'FALLBACK_MODE' },
+        {
+          name: 'Database Service',
+          status: 'ONLINE',
+          type: db.isConnected() ? 'PostgreSQL' : 'Reactive Memory Store',
+        },
+        {
+          name: 'IoMT Python Simulator',
+          status: simStreaming ? 'ONLINE' : 'STANDBY',
+          targetRate: '250 Hz',
+          lastTelemetryAt: lastTelemetryReceivedAt
+            ? new Date(lastTelemetryReceivedAt).toISOString()
+            : null,
+        },
+        {
+          name: 'Signal Processing Service',
+          status: signalUp ? 'ONLINE' : 'OFFLINE',
+          endpoint: SIGNAL_SERVICE_URL,
+          algorithms: ['Pan-Tompkins', 'Bandpass 0.5-40Hz', 'HRV/RMSSD', 'SQI'],
+        },
+        {
+          name: 'Rule Engine',
+          status: 'ONLINE',
+          ruleVersion: '1.0.0',
+          activeRulesCount: standardRules.length,
+        },
+        {
+          name: 'Local Ollama LLM Runtime',
+          status: ollamaUp ? 'ONLINE' : 'FALLBACK_MODE',
+          endpoint: OLLAMA_BASE_URL,
+          model: OLLAMA_MODEL,
+        },
       ],
     };
   });
@@ -652,10 +899,13 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
   });
 
-  // Internal Webhook: Used by Ingestion / Worker to feed telemetries into DB and broadcast
-  app.post('/internal/telemetry/vitals', async (req: FastifyRequest, reply) => {
-    const { envelope } = (req.body as any) || {};
+  // Internal Webhook: Used by Simulator / Ingestion / Worker to feed telemetries into DB,
+  // execute real inline Signal Processing + Rule Engine evaluation (for Dual-Run Local Mode), and broadcast SSE
+  app.post('/internal/telemetry/vitals', { preHandler: verifyInternalService }, async (req: FastifyRequest, reply) => {
+    const { envelope, skipRuleEngine } = (req.body as any) || {};
+    let generatedAlert: AlertRecord | null = null;
     if (envelope) {
+      lastTelemetryReceivedAt = Date.now();
       await db.insertVitals({
         id: crypto.randomUUID(),
         messageId: envelope.messageId,
@@ -666,17 +916,55 @@ export async function buildApp(): Promise<FastifyInstance> {
         reading: envelope.payload,
         timestamp: envelope.timestamp,
       });
+      await db.updateDeviceStatus(
+        envelope.deviceId,
+        envelope.payload?.deviceStatus === 'OFFLINE' ? 'OFFLINE' : 'ONLINE'
+      );
       broadcastEvent('vitals_update', envelope);
       mqttMessagesReceivedTotal.inc();
+
+      // Run deterministic Rule Engine fused with latest extracted ECG SignalFeatures
+      const inlineEnabled = process.env.API_INLINE_PIPELINE !== 'false' && !skipRuleEngine;
+      if (inlineEnabled) {
+        const latestFeatures = db.getLatestSignalFeatures(envelope.subjectId) || undefined;
+        const evalResult = liveRuleEngine.evaluate(
+          envelope.subjectId,
+          envelope.payload,
+          latestFeatures,
+          Date.now()
+        );
+
+        if (evalResult.severity !== 'NORMAL' && evalResult.shouldEmitAlert) {
+          generatedAlert = {
+            id: crypto.randomUUID(),
+            subjectId: envelope.subjectId,
+            deviceId: envelope.deviceId,
+            sessionId: envelope.simulationSessionId,
+            severity: evalResult.severity,
+            ruleVersion: '1.0.0',
+            triggeredRules: evalResult.triggeredRules,
+            summary: evalResult.observations.join(' '),
+            vitalsSnapshot: envelope.payload,
+            acknowledged: false,
+            createdAt: new Date().toISOString(),
+          };
+          await db.insertAlert(generatedAlert);
+          alertsGeneratedTotal.inc({ severity: generatedAlert.severity });
+          broadcastEvent('alert_generated', generatedAlert);
+        }
+      }
     }
-    return reply.send({ success: true });
+    return reply.send({ success: true, alertGenerated: generatedAlert ? generatedAlert.id : null });
   });
 
-  app.post('/internal/telemetry/ecg', async (req: FastifyRequest, reply) => {
-    const { envelope } = (req.body as any) || {};
+  app.post('/internal/telemetry/ecg', { preHandler: verifyInternalService }, async (req: FastifyRequest, reply) => {
+    const { envelope, skipSignalService } = (req.body as any) || {};
+    let extractedFeatures: SignalFeatures | null = null;
     if (envelope) {
+      lastTelemetryReceivedAt = Date.now();
+      const ecgId = crypto.randomUUID();
       await db.insertEcgSegment({
-        id: crypto.randomUUID(),
+        id: ecgId,
         messageId: envelope.messageId,
         sessionId: envelope.simulationSessionId,
         subjectId: envelope.subjectId,
@@ -687,11 +975,51 @@ export async function buildApp(): Promise<FastifyInstance> {
       });
       broadcastEvent('ecg_update', envelope);
       mqttMessagesReceivedTotal.inc();
+
+      // Forward ECG segment to Python Signal Service for Pan-Tompkins R-peak, HRV/RMSSD, and SQI extraction
+      const inlineSignal =
+        process.env.API_INLINE_PIPELINE !== 'false' &&
+        process.env.NODE_ENV !== 'test' &&
+        !skipSignalService;
+
+      if (inlineSignal && Array.isArray(envelope.payload?.samples) && envelope.payload.samples.length > 0) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 1500);
+          const sigRes = await fetch(`${SIGNAL_SERVICE_URL}/process-ecg`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              samples: envelope.payload.samples,
+              samplingRate: envelope.payload.samplingRate || 250,
+            }),
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+
+          if (sigRes.ok) {
+            const rawFeat = (await sigRes.json()) as any;
+            const parsedFeatures: SignalFeatures = {
+              ...rawFeat,
+              calculatedAt: new Date().toISOString(),
+            };
+            extractedFeatures = parsedFeatures;
+            await db.saveSignalFeatures(envelope.subjectId, parsedFeatures, ecgId);
+            broadcastEvent('signal_features_update', {
+              subjectId: envelope.subjectId,
+              deviceId: envelope.deviceId,
+              features: parsedFeatures,
+            });
+          }
+        } catch {
+          // Graceful fallback when Signal Service is temporarily offline
+        }
+      }
     }
-    return reply.send({ success: true });
+    return reply.send({ success: true, signalFeaturesExtracted: Boolean(extractedFeatures) });
   });
 
-  app.post('/internal/telemetry/alert', async (req: FastifyRequest, reply) => {
+  app.post('/internal/telemetry/alert', { preHandler: verifyInternalService }, async (req: FastifyRequest, reply) => {
     const { alert } = (req.body as any) || {};
     if (alert) {
       await db.insertAlert(alert);

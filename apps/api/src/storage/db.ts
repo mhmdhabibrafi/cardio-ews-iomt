@@ -4,8 +4,10 @@ import {
   DeviceConnectionStatus,
   EcgSegmentPayload,
   ExperimentRun,
+  LlmAuditRecord,
   RuleDefinition,
   ScenarioId,
+  SignalFeatures,
   SimulationSession,
   SubjectId,
   UserProfile,
@@ -88,6 +90,8 @@ class CardioDatabase {
   private memoryUsers: Map<string, { user: UserProfile; passwordHash: string }> = new Map();
   private memoryAuditLogs: AuditLogRow[] = [];
   private memoryRuleVersions: Map<string, RuleDefinition[]> = new Map();
+  private memoryLlmAudits: LlmAuditRecord[] = [];
+  private memorySignalFeatures: Map<string, SignalFeatures> = new Map();
 
   constructor() {
     this.seedInMemoryDefaults();
@@ -811,8 +815,8 @@ class CardioDatabase {
         await this.pool.query(
           `INSERT INTO experiment_runs (
             id, name, scenario_id, subject_count, duration_seconds, random_seed,
-            with_llm, rule_version, status, start_time, ground_truth
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+            with_llm, rule_version, status, start_time, end_time, ground_truth
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
           [
             exp.id,
             exp.name,
@@ -824,9 +828,21 @@ class CardioDatabase {
             exp.ruleVersion,
             exp.status,
             exp.startTime,
+            exp.endTime || null,
             JSON.stringify(exp.groundTruth),
           ]
         );
+        if (exp.metrics) {
+          await this.pool.query(
+            `INSERT INTO experiment_results (experiment_id, metrics, summary_report)
+             VALUES ($1, $2, $3)`,
+            [
+              exp.id,
+              JSON.stringify(exp.metrics),
+              `Scenario ${exp.scenarioId}: F1=${exp.metrics.f1Score}, Precision=${exp.metrics.precision}, Recall=${exp.metrics.recall}`,
+            ]
+          );
+        }
       } catch (err) {
         console.warn('[DB] PostgreSQL insert error on createExperiment:', err);
       }
@@ -853,16 +869,20 @@ class CardioDatabase {
     if (this.isPostgresConnected && this.pool) {
       try {
         const res = await this.pool.query(
-          `SELECT id, name, scenario_id as "scenarioId", subject_count as "subjectCount",
-                  duration_seconds as "durationSeconds", random_seed as "randomSeed",
-                  with_llm as "withLlm", rule_version as "ruleVersion", status,
-                  start_time as "startTime", end_time as "endTime", ground_truth as "groundTruth"
-           FROM experiment_runs ORDER BY start_time DESC`
+          `SELECT r.id, r.name, r.scenario_id as "scenarioId", r.subject_count as "subjectCount",
+                  r.duration_seconds as "durationSeconds", r.random_seed as "randomSeed",
+                  r.with_llm as "withLlm", r.rule_version as "ruleVersion", r.status,
+                  r.start_time as "startTime", r.end_time as "endTime", r.ground_truth as "groundTruth",
+                  res.metrics as "metrics"
+           FROM experiment_runs r
+           LEFT JOIN experiment_results res ON res.experiment_id = r.id
+           ORDER BY r.start_time DESC`
         );
         if (res.rows.length > 0) {
           return res.rows.map((r) => ({
             ...r,
             groundTruth: typeof r.groundTruth === 'string' ? JSON.parse(r.groundTruth) : r.groundTruth,
+            metrics: r.metrics ? (typeof r.metrics === 'string' ? JSON.parse(r.metrics) : r.metrics) : undefined,
             startTime: r.startTime.toISOString(),
             endTime: r.endTime ? r.endTime.toISOString() : undefined,
           }));
@@ -871,18 +891,23 @@ class CardioDatabase {
         console.warn('[DB] PostgreSQL query error on getExperiments, using fallback:', err);
       }
     }
-    return Array.from(this.memoryExperiments.values());
+    return Array.from(this.memoryExperiments.values()).sort(
+      (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+    );
   }
 
   public async getExperimentById(id: string): Promise<ExperimentRun | null> {
     if (this.isPostgresConnected && this.pool) {
       try {
         const res = await this.pool.query(
-          `SELECT id, name, scenario_id as "scenarioId", subject_count as "subjectCount",
-                  duration_seconds as "durationSeconds", random_seed as "randomSeed",
-                  with_llm as "withLlm", rule_version as "ruleVersion", status,
-                  start_time as "startTime", end_time as "endTime", ground_truth as "groundTruth"
-           FROM experiment_runs WHERE id = $1`,
+          `SELECT r.id, r.name, r.scenario_id as "scenarioId", r.subject_count as "subjectCount",
+                  r.duration_seconds as "durationSeconds", r.random_seed as "randomSeed",
+                  r.with_llm as "withLlm", r.rule_version as "ruleVersion", r.status,
+                  r.start_time as "startTime", r.end_time as "endTime", r.ground_truth as "groundTruth",
+                  res.metrics as "metrics"
+           FROM experiment_runs r
+           LEFT JOIN experiment_results res ON res.experiment_id = r.id
+           WHERE r.id = $1`,
           [id]
         );
         if (res.rows.length > 0) {
@@ -890,6 +915,7 @@ class CardioDatabase {
           return {
             ...r,
             groundTruth: typeof r.groundTruth === 'string' ? JSON.parse(r.groundTruth) : r.groundTruth,
+            metrics: r.metrics ? (typeof r.metrics === 'string' ? JSON.parse(r.metrics) : r.metrics) : undefined,
             startTime: r.startTime.toISOString(),
             endTime: r.endTime ? r.endTime.toISOString() : undefined,
           };
@@ -899,6 +925,99 @@ class CardioDatabase {
       }
     }
     return this.memoryExperiments.get(id) || null;
+  }
+
+  // --- Signal Features ---
+  public async saveSignalFeatures(subjectId: string, features: SignalFeatures, ecgSegmentId?: string): Promise<void> {
+    this.memorySignalFeatures.set(subjectId, features);
+    if (this.isPostgresConnected && this.pool) {
+      try {
+        await this.pool.query(
+          `INSERT INTO signal_features (
+            ecg_segment_id, subject_id, sampling_rate, r_peak_indices, rr_intervals_ms,
+            heart_rate_bpm, rr_mean_ms, rr_std_ms, rmssd_ms, signal_quality, lead_off, valid, warnings, calculated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+          [
+            ecgSegmentId || null,
+            subjectId,
+            features.samplingRate,
+            JSON.stringify(features.rPeakIndices),
+            JSON.stringify(features.rrIntervalsMs),
+            features.heartRateBpm,
+            features.rrMeanMs,
+            features.rrStdMs,
+            features.rmssdMs,
+            features.signalQuality,
+            features.leadOff,
+            features.valid,
+            JSON.stringify(features.warnings || []),
+            features.calculatedAt,
+          ]
+        );
+      } catch (err) {
+        console.warn('[DB] PostgreSQL insert error on saveSignalFeatures:', err);
+      }
+    }
+  }
+
+  public getLatestSignalFeatures(subjectId: string): SignalFeatures | null {
+    return this.memorySignalFeatures.get(subjectId) || null;
+  }
+
+  // --- LLM Explanation Audits ---
+  public async insertLlmAudit(audit: LlmAuditRecord): Promise<void> {
+    if (this.isPostgresConnected && this.pool) {
+      try {
+        await this.pool.query(
+          `INSERT INTO llm_explanations (
+            id, alert_id, model_name, model_version, prompt_version, input_hash,
+            output_json, validation_status, latency_ms, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [
+            audit.id,
+            audit.alertId || null,
+            audit.modelName,
+            audit.modelVersion || null,
+            audit.promptVersion,
+            audit.inputHash,
+            JSON.stringify(audit.outputJson),
+            audit.validationStatus,
+            audit.latencyMs,
+            audit.createdAt,
+          ]
+        );
+      } catch (err) {
+        console.warn('[DB] PostgreSQL insert error on insertLlmAudit:', err);
+      }
+    }
+    this.memoryLlmAudits.unshift(audit);
+    if (this.memoryLlmAudits.length > 500) {
+      this.memoryLlmAudits.pop();
+    }
+  }
+
+  public async getLlmAudits(limit = 50): Promise<LlmAuditRecord[]> {
+    if (this.isPostgresConnected && this.pool) {
+      try {
+        const res = await this.pool.query(
+          `SELECT id, alert_id as "alertId", model_name as "modelName", model_version as "modelVersion",
+                  prompt_version as "promptVersion", input_hash as "inputHash", output_json as "outputJson",
+                  validation_status as "validationStatus", latency_ms as "latencyMs", created_at as "createdAt"
+           FROM llm_explanations ORDER BY created_at DESC LIMIT $1`,
+          [limit]
+        );
+        if (res.rows.length > 0) {
+          return res.rows.map((r) => ({
+            ...r,
+            outputJson: typeof r.outputJson === 'string' ? JSON.parse(r.outputJson) : r.outputJson,
+            createdAt: r.createdAt.toISOString(),
+          }));
+        }
+      } catch (err) {
+        console.warn('[DB] PostgreSQL query error on getLlmAudits, using fallback:', err);
+      }
+    }
+    return this.memoryLlmAudits.slice(0, limit);
   }
 
   // --- Audit Logs ---

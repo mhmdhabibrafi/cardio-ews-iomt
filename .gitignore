@@ -28,6 +28,7 @@ broker/certs/*.key
 broker/certs/*.pem
 broker/certs/*.crt
 broker/certs/*.srl
+broker/config/password_file
 
 # Database data & logs
 *.log

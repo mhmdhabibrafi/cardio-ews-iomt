@@ -14,10 +14,13 @@ export interface RuleEngineConfig {
 }
 
 interface SubjectState {
-  history: Array<{ reading: VitalSignsPayload; timestamp: number }>;
+  history: Array<{ reading: VitalSignsPayload; signalFeatures?: SignalFeatures; timestamp: number }>;
+  activeRuleIds: Set<string>;
   lastAlertSeverity: AlertSeverity;
   lastAlertTimestamp: number;
 }
+
+const SIGNAL_FEATURE_PARAMETERS = new Set(['rmssdMs', 'rrStdMs', 'rrMeanMs', 'heartRateBpm']);
 
 export class CardioRuleEngine {
   private rules: RuleDefinition[] = [];
@@ -41,6 +44,10 @@ export class CardioRuleEngine {
     this.rules = rules.filter((r) => r.enabled);
   }
 
+  public resetSubject(subjectId: string): void {
+    this.subjectStates.delete(subjectId);
+  }
+
   public evaluate(
     subjectId: string,
     vitals: VitalSignsPayload,
@@ -51,14 +58,15 @@ export class CardioRuleEngine {
     if (!state) {
       state = {
         history: [],
+        activeRuleIds: new Set<string>(),
         lastAlertSeverity: 'NORMAL',
         lastAlertTimestamp: 0,
       };
       this.subjectStates.set(subjectId, state);
     }
 
-    // Append to history
-    state.history.push({ reading: vitals, timestamp: timestampMs });
+    // Append to rolling history
+    state.history.push({ reading: vitals, signalFeatures, timestamp: timestampMs });
     if (state.history.length > this.maxHistoryLength) {
       state.history.shift();
     }
@@ -79,17 +87,28 @@ export class CardioRuleEngine {
         severity: 'DISCONNECTED',
         rationale: 'Koneksi telemetri perangkat terputus dari jaringan.',
       };
+      const { shouldEmitAlert, cooldownSuppressed } = this.applyCooldown(
+        state,
+        'DISCONNECTED',
+        timestampMs,
+        observations
+      );
       return {
         severity: 'DISCONNECTED',
         triggeredRules: [ruleDetail],
-        observations: ['Perangkat medis virtual dalam status terputus (OFFLINE). Data telemetri tidak aktif.'],
+        observations: [
+          'Perangkat medis virtual dalam status terputus (OFFLINE). Data telemetri tidak aktif.',
+          ...observations,
+        ],
         vitalsSnapshot: vitals,
         signalFeatures,
+        shouldEmitAlert,
+        cooldownSuppressed,
         evaluatedAt: new Date(timestampMs).toISOString(),
       };
     }
 
-    // 2. Signal Quality Gating
+    // 2. Signal Quality Gating (Suppresses false physiological alarms when ECG quality is poor/lead-off)
     const isLeadOff = signalFeatures?.leadOff ?? false;
     const isQualityUnreliable =
       vitals.signalQuality === 'unreliable' ||
@@ -111,24 +130,37 @@ export class CardioRuleEngine {
           ? 'Elektroda sadapan ECG terlepas (Lead-Off detected).'
           : 'Kualitas sinyal elektrokardiogram tercemar noise/artefak berat (Signal Quality Index rendah).',
       };
+      const { shouldEmitAlert, cooldownSuppressed } = this.applyCooldown(
+        state,
+        'DATA_UNRELIABLE',
+        timestampMs,
+        observations
+      );
       return {
         severity: 'DATA_UNRELIABLE',
         triggeredRules: [ruleDetail],
         observations: [
           'Kualitas sinyal elektrokardiogram tidak layak untuk analisis diagnostik. Alarm denyut jantung disupresi untuk menghindari alarm palsu.',
+          ...observations,
         ],
         vitalsSnapshot: vitals,
         signalFeatures,
+        shouldEmitAlert,
+        cooldownSuppressed,
         evaluatedAt: new Date(timestampMs).toISOString(),
       };
     }
 
+    const nextActiveRuleIds = new Set<string>();
+
     // 3. Evaluate Compound Rules First
     for (const rule of this.rules) {
       if (rule.operator === 'COMPOUND' && typeof rule.threshold === 'object') {
-        const match = this.evaluateCompound(rule, vitals);
+        const wasActive = state.activeRuleIds.has(rule.ruleId);
+        const match = this.evaluateCompound(rule, vitals, wasActive);
         if (match) {
-          if (this.checkDuration(state.history, rule, timestampMs)) {
+          if (wasActive || this.checkDuration(state.history, rule, timestampMs)) {
+            nextActiveRuleIds.add(rule.ruleId);
             triggeredRules.push(match);
             observations.push(match.rationale);
           }
@@ -136,17 +168,27 @@ export class CardioRuleEngine {
       }
     }
 
-    // 4. Evaluate Individual Parameter Rules
+    // 4. Evaluate Individual Vital Signs & ECG Extracted Signal Feature Rules
     for (const rule of this.rules) {
       if (rule.operator === 'COMPOUND') continue;
       if (rule.parameter === 'deviceStatus' || rule.parameter === 'signalQuality') continue;
 
-      const observed = (vitals as unknown as Record<string, unknown>)[rule.parameter];
-      if (typeof observed !== 'number') continue;
+      let observed: unknown;
+      if (SIGNAL_FEATURE_PARAMETERS.has(rule.parameter)) {
+        // Only evaluate ECG-derived features when a valid signal extraction is present
+        if (!signalFeatures || !signalFeatures.valid) continue;
+        observed = (signalFeatures as unknown as Record<string, unknown>)[rule.parameter];
+      } else {
+        observed = (vitals as unknown as Record<string, unknown>)[rule.parameter];
+      }
 
-      const isViolated = this.evaluateThreshold(observed, rule.operator, rule.threshold);
+      if (typeof observed !== 'number' || Number.isNaN(observed)) continue;
+
+      const wasActive = state.activeRuleIds.has(rule.ruleId);
+      const isViolated = this.evaluateThreshold(observed, rule.operator, rule.threshold, wasActive);
       if (isViolated) {
-        if (this.checkDuration(state.history, rule, timestampMs)) {
+        if (wasActive || this.checkDuration(state.history, rule, timestampMs)) {
+          nextActiveRuleIds.add(rule.ruleId);
           const rationale = this.generateRationale(rule, observed);
           triggeredRules.push({
             ruleId: rule.ruleId,
@@ -163,6 +205,8 @@ export class CardioRuleEngine {
       }
     }
 
+    state.activeRuleIds = nextActiveRuleIds;
+
     // 5. Determine Overall Severity
     let overallSeverity: AlertSeverity = 'NORMAL';
     if (triggeredRules.some((r) => r.severity === 'CRITICAL')) {
@@ -175,20 +219,13 @@ export class CardioRuleEngine {
       observations.push('Seluruh tanda vital dan parameter elektrokardiogram berada dalam rentang normal simulasi.');
     }
 
-    // 6. Check Hysteresis & Cooldown Suppression
-    const isEscalation = this.isSeverityEscalation(state.lastAlertSeverity, overallSeverity);
-    const withinCooldown = timestampMs - state.lastAlertTimestamp < this.cooldownMs;
-
-    if (overallSeverity !== 'NORMAL' && withinCooldown && !isEscalation) {
-      // Cooldown active and severity did not escalate
-      // We still return the evaluated result, but mark observations that alert cooldown is in effect
-      observations.push(`Peringatan tingkat ${overallSeverity} dalam masa jeda (cooldown) untuk mencegah flapping alarm.`);
-    } else if (overallSeverity !== 'NORMAL') {
-      state.lastAlertSeverity = overallSeverity;
-      state.lastAlertTimestamp = timestampMs;
-    } else {
-      state.lastAlertSeverity = 'NORMAL';
-    }
+    // 6. Apply Cooldown Suppression & Severity Escalation
+    const { shouldEmitAlert, cooldownSuppressed } = this.applyCooldown(
+      state,
+      overallSeverity,
+      timestampMs,
+      observations
+    );
 
     return {
       severity: overallSeverity,
@@ -196,25 +233,57 @@ export class CardioRuleEngine {
       observations,
       vitalsSnapshot: vitals,
       signalFeatures,
+      shouldEmitAlert,
+      cooldownSuppressed,
       evaluatedAt: new Date(timestampMs).toISOString(),
     };
+  }
+
+  private applyCooldown(
+    state: SubjectState,
+    overallSeverity: AlertSeverity,
+    timestampMs: number,
+    observations: string[]
+  ): { shouldEmitAlert: boolean; cooldownSuppressed: boolean } {
+    if (overallSeverity === 'NORMAL') {
+      state.lastAlertSeverity = 'NORMAL';
+      return { shouldEmitAlert: false, cooldownSuppressed: false };
+    }
+
+    const isEscalation = this.isSeverityEscalation(state.lastAlertSeverity, overallSeverity);
+    const hasPriorAlert = state.lastAlertTimestamp > 0 && state.lastAlertSeverity !== 'NORMAL';
+    const withinCooldown = hasPriorAlert && timestampMs - state.lastAlertTimestamp < this.cooldownMs;
+
+    if (withinCooldown && !isEscalation) {
+      observations.push(
+        `Peringatan tingkat ${overallSeverity} dalam masa jeda (cooldown ${Math.round(this.cooldownMs / 1000)}s) untuk mencegah flapping alarm.`
+      );
+      return { shouldEmitAlert: false, cooldownSuppressed: true };
+    }
+
+    state.lastAlertSeverity = overallSeverity;
+    state.lastAlertTimestamp = timestampMs;
+    return { shouldEmitAlert: true, cooldownSuppressed: false };
   }
 
   private evaluateThreshold(
     val: number,
     operator: string,
-    threshold: number | [number, number] | string | Record<string, unknown>
+    threshold: number | [number, number] | string | Record<string, unknown>,
+    wasActive: boolean = false
   ): boolean {
     if (typeof threshold === 'number') {
+      // Hysteresis buffer: once a rule is active, require recovery past threshold by hysteresisRatio to clear
+      const h = wasActive ? Math.abs(threshold) * this.hysteresisRatio : 0;
       switch (operator) {
         case 'GT':
-          return val > threshold;
+          return val > threshold - h;
         case 'GTE':
-          return val >= threshold;
+          return val >= threshold - h;
         case 'LT':
-          return val < threshold;
+          return val < threshold + h;
         case 'LTE':
-          return val <= threshold;
+          return val <= threshold + h;
         case 'EQ':
           return val === threshold;
         default:
@@ -226,9 +295,16 @@ export class CardioRuleEngine {
     return false;
   }
 
-  private evaluateCompound(rule: RuleDefinition, vitals: VitalSignsPayload): TriggeredRuleDetail | null {
+  private evaluateCompound(
+    rule: RuleDefinition,
+    vitals: VitalSignsPayload,
+    wasActive: boolean = false
+  ): TriggeredRuleDetail | null {
+    const h = wasActive ? this.hysteresisRatio : 0;
     if (rule.ruleId === 'RULE_COMPOUND_TACHY_DESAT') {
-      if (vitals.heartRate > 100 && vitals.spO2 < 92) {
+      const hrThreshold = 100 * (1 - h);
+      const spo2Threshold = 92 * (1 + h);
+      if (vitals.heartRate > hrThreshold && vitals.spO2 < spo2Threshold) {
         return {
           ruleId: rule.ruleId,
           version: rule.version,
@@ -241,7 +317,9 @@ export class CardioRuleEngine {
         };
       }
     } else if (rule.ruleId === 'RULE_COMPOUND_HYPOTENSION_TACHYPNEA') {
-      if (vitals.systolicBp < 90 && vitals.respiratoryRate > 24) {
+      const sbpThreshold = 90 * (1 + h);
+      const rrThreshold = 24 * (1 - h);
+      if (vitals.systolicBp < sbpThreshold && vitals.respiratoryRate > rrThreshold) {
         return {
           ruleId: rule.ruleId,
           version: rule.version,
@@ -258,7 +336,7 @@ export class CardioRuleEngine {
   }
 
   private checkDuration(
-    history: Array<{ reading: VitalSignsPayload; timestamp: number }>,
+    history: Array<{ reading: VitalSignsPayload; signalFeatures?: SignalFeatures; timestamp: number }>,
     rule: RuleDefinition,
     currentTimestampMs: number
   ): boolean {
@@ -273,10 +351,15 @@ export class CardioRuleEngine {
     let violations = 0;
     for (const item of relevantItems) {
       if (rule.operator === 'COMPOUND') {
-        if (this.evaluateCompound(rule, item.reading)) violations++;
+        if (this.evaluateCompound(rule, item.reading, false)) violations++;
+      } else if (SIGNAL_FEATURE_PARAMETERS.has(rule.parameter)) {
+        const val = (item.signalFeatures as unknown as Record<string, unknown> | undefined)?.[rule.parameter];
+        if (typeof val === 'number' && this.evaluateThreshold(val, rule.operator, rule.threshold, false)) {
+          violations++;
+        }
       } else {
         const val = (item.reading as unknown as Record<string, unknown>)[rule.parameter];
-        if (typeof val === 'number' && this.evaluateThreshold(val, rule.operator, rule.threshold)) {
+        if (typeof val === 'number' && this.evaluateThreshold(val, rule.operator, rule.threshold, false)) {
           violations++;
         }
       }
@@ -303,6 +386,9 @@ export class CardioRuleEngine {
       diastolicBp: 'Tekanan Darah Diastolik',
       respiratoryRate: 'Frekuensi Pernapasan',
       bodyTemperature: 'Suhu Tubuh',
+      rmssdMs: 'Variabilitas Interval R-R ECG (RMSSD)',
+      rrStdMs: 'Simpangan Baku Interval R-R ECG (SDNN)',
+      heartRateBpm: 'Denyut Jantung Ekstraksi ECG',
     };
     const pName = paramNames[rule.parameter] || rule.parameter;
     return `${pName} berada pada nilai ${val} (${rule.name}). Ambang batas aturan: ${rule.operator} ${JSON.stringify(rule.threshold)}.`;

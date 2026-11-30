@@ -9,6 +9,7 @@ services:
     volumes:
       - ./broker/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./broker/config/acl_file:/mosquitto/config/acl_file:ro
+      - ./broker/config/password_file:/mosquitto/config/password_file:ro
       - ./broker/certs:/mosquitto/certs:ro
       - mosquitto_data:/mosquitto/data
     networks:
@@ -31,7 +32,10 @@ services:
     environment:
       - MQTT_BROKER_HOST=mosquitto
       - MQTT_BROKER_PORT=1883
+      - MQTT_USERNAME=cardio_simulator
+      - MQTT_PASSWORD=${MQTT_SIMULATOR_PASSWORD:-sim_mqtt_secret_2026}
       - API_URL=http://api:4000
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-cardio_internal_dev_token_2026}
     networks:
       - net_edge
       - net_app
@@ -50,9 +54,10 @@ services:
     environment:
       - MQTT_BROKER_HOST=mosquitto
       - MQTT_BROKER_PORT=1883
-      - MQTT_USERNAME=cardio_simulator
-      - MQTT_PASSWORD=sim_mqtt_secret_2026
+      - MQTT_USERNAME=cardio_ingestion
+      - MQTT_PASSWORD=${MQTT_INGESTION_PASSWORD:-ing_mqtt_secret_2026}
       - API_URL=http://api:4000
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-cardio_internal_dev_token_2026}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - DATABASE_URL=postgresql://cardio_admin:cardio_secure_dev_pass_2026@postgres:5432/cardio_ews
@@ -81,7 +86,8 @@ services:
       POSTGRES_PASSWORD: cardio_secure_dev_pass_2026
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./database/migrations:/docker-entrypoint-initdb.d
+      - ./database/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
+      - ./database/seeds/001_seed_data.sql:/docker-entrypoint-initdb.d/002_seed_data.sql:ro
     networks:
       - net_data
     healthcheck:
@@ -134,6 +140,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - API_URL=http://api:4000
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-cardio_internal_dev_token_2026}
       - SIGNAL_SERVICE_URL=http://signal-service:8001
     networks:
       - net_app
@@ -159,10 +166,17 @@ services:
       - NODE_ENV=production
       - API_PORT=4000
       - API_HOST=0.0.0.0
+      - API_JWT_SECRET=${API_JWT_SECRET:-super_secret_jwt_key_at_least_32_characters_long_for_cardio_ews_dev}
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-cardio_internal_dev_token_2026}
+      - SIGNAL_SERVICE_URL=http://signal-service:8001
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2:3b}
+      - LLM_ENABLED=${LLM_ENABLED:-false}
       - DATABASE_URL=postgresql://cardio_admin:cardio_secure_dev_pass_2026@postgres:5432/cardio_ews
     networks:
       - net_app
       - net_data
+      - net_ai
       - net_monitoring
     ports:
       - "127.0.0.1:4000:4000"

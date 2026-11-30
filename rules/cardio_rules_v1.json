@@ -199,5 +199,31 @@
     "durationSeconds": 10,
     "severity": "WARNING",
     "reviewStatus": "APPROVED"
+  },
+  {
+    "ruleId": "RULE_ECG_ARRHYTHMIA_RMSSD",
+    "version": "1.0.0",
+    "name": "Irregular Rhythm / High HRV Variability (RMSSD)",
+    "description": "Variabilitas interval R-R antar-denyut (RMSSD) hasil ekstraksi ECG 1-sadapan melebihi 80 ms, mengindikasikan ritme ireguler/aritmia.",
+    "enabled": true,
+    "parameter": "rmssdMs",
+    "operator": "GT",
+    "threshold": 80,
+    "durationSeconds": 0,
+    "severity": "WARNING",
+    "reviewStatus": "APPROVED"
+  },
+  {
+    "ruleId": "RULE_ECG_ARRHYTHMIA_RRSTD",
+    "version": "1.0.0",
+    "name": "Irregular Rhythm / RR Interval Dispersion (SDNN)",
+    "description": "Simpangan baku interval R-R (RR-Std/SDNN) hasil ekstraksi ECG 1-sadapan melebihi 90 ms, mengindikasikan ketidakteraturan ritme jantung.",
+    "enabled": true,
+    "parameter": "rrStdMs",
+    "operator": "GT",
+    "threshold": 90,
+    "durationSeconds": 0,
+    "severity": "WARNING",
+    "reviewStatus": "APPROVED"
   }
 ]

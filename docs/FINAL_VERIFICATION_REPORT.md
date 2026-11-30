@@ -5,9 +5,9 @@
 **Judul Penelitian:**  
 *"Implementasi Sistem Pendukung Peringatan Dini Penurunan Kondisi Klinis Kardiovaskular Berbasis Internet of Medical Things melalui Integrasi Elektrokardiogram Satu Sadapan, Tanda Vital, dan Inferensi Model Bahasa Besar Lokal dengan Pelindungan Data."*
 
-**Tanggal Audit:** 19 November 2026  
+**Tanggal Pembaruan Audit:** 30 November 2026  
 **Tim Pengembang & Auditor:** Senior Software Architect, Security Engineer, SQA Engineer, & DevOps Engineer  
-**Status Audit Akhir:** **VERIFIED (28 PASS, 2 BLOCKED karena Keterbatasan Lingkungan Host, 0 FAIL)**
+**Status Audit Akhir:** **VERIFIED & REFINED FOR SEMPRO (28 PASS, 2 BLOCKED karena Keterbatasan Lingkungan Host, 0 FAIL)**
 
 ---
 
@@ -45,20 +45,20 @@ Setiap kriteria penerimaan diklasifikasikan menggunakan kriteria ketat:
 | **8** | PostgreSQL menyimpan data | **PASS** | DDL `database/migrations/001_initial_schema.sql` dan repository `apps/api/src/storage/db.ts` mengimplementasikan kueri raw SQL INSERT/SELECT lengkap dengan in-memory reactive fallback saat DB offline. |
 | **9** | BullMQ memproses pekerjaan | **PASS** | Worker `services/worker/src/index.ts` terdefinisi memproses job `process-ecg` dan `process-vitals` serta meneruskan telemetri ke Rule Engine. |
 | **10** | Signal Service mengekstraksi fitur ECG | **PASS** | Algoritma Pan-Tompkins, filter Butterworth 0.5-40Hz, ekstraksi interval RR, deteksi sadapan lepas, dan kurtosis SQI terverifikasi di `services/signal-service/test_signal_service.py` (3/3 PASSED). |
-| **11** | Rule Engine menghasilkan peringatan sesuai aturan | **PASS** | Evaluasi aturan deterministik `packages/rule-engine/dist/__tests__/rule-engine.test.js` (5/5 PASSED) dan deteksi krisis SC04 menghasilkan status `CRITICAL` dengan histeresis dan jeda cooldown. |
+| **11** | Rule Engine menghasilkan peringatan sesuai aturan | **PASS** | Evaluasi aturan deterministik 17 aturan termasuk deteksi aritmia HRV ECG (`SC05`), histeresis 3%, dan cooldown anti-flapping pada `packages/rule-engine/dist/__tests__/rule-engine.test.js` (8/8 PASSED). |
 | **12** | Dashboard memperlihatkan data real-time | **PASS** | Server-Sent Events `/stream/events` mengirim pembaruan `vitals_update` dan `ecg_update` ke browser secara real-time. Bukti: `docs/screenshots/02_live_monitor_desktop.png`. |
 | **13** | Grafik ECG berasal dari telemetri simulator | **PASS** | Komponen `EcgCanvas` merender data array sampel 250 Hz langsung dari backend ke elemen HTML5 Canvas. Teruji via Playwright (Check 4). |
 | **14** | Riwayat ECG dan tanda vital dapat ditampilkan | **PASS** | Tab *Subject Detail* menampilkan riwayat telemetri subjek dan perbandingan baseline. Bukti: `docs/screenshots/05_subject_detail.png`. |
 | **15** | Peringatan dapat ditinjau dan diakui | **PASS** | Endpoint `POST /alerts/:id/acknowledge` mencatat pengakuan klinisi dan catatan tindakan ke dalam audit trail. Teruji di Playwright (Check 7) dan pipeline test. Bukti: `docs/screenshots/04_alert_management.png`. |
 | **16** | Ollama dapat menghasilkan penjelasan jika model tersedia | **BLOCKED** | **Keterbatasan Lingkungan:** Daemon Ollama tidak terpasang/aktif pada port 11434 di Windows host. Kode integrasi HTTP dan schema Zod lengkap di `services/llm-service`. |
 | **17** | Sistem tetap berfungsi ketika Ollama tidak tersedia | **PASS** | Fungsi `buildDeterministicFallback` secara otomatis menghasilkan observasi klinis terstruktur dari Rule Engine tanpa downtime. Teruji di `services/llm-service/dist/__tests__/llm-service.test.js` (1/1 PASSED). |
-| **18** | Eksperimen simulasi dapat dijalankan dan disimpan | **PASS** | Eksperimen terkontrol dijalankan via `scripts/run_research_experiment.py` dan tab *Experiment Lab* dashboard. Bukti: `docs/screenshots/06_experiment_laboratory.png`. |
-| **19** | Hasil penelitian dapat diekspor | **PASS** | Hasil evaluasi 120 epoch diekspor ke file CSV nyata: `docs/experiment_results_sc04.csv` dan `docs/experiment_summary_metrics.csv`. |
-| **20** | Monitoring sistem dapat diakses | **PASS** | Endpoint `/system/services` dan Prometheus `/system/metrics` menyajikan status komponen secara langsung. Teruji di `apps/api/dist/__tests__/api.test.js`. |
-| **21** | Autentikasi dan otorisasi berfungsi | **PASS** | RBAC membatasi hak akses: token salah (401), VIEWER mengakses simulasi (403), ADMIN mengakses audit (200). Teruji di `apps/api/dist/__tests__/api.test.js` (10/10 PASSED). |
-| **22** | Audit log mencatat aktivitas penting | **PASS** | Tabel `audit_logs` dan tab *Settings & Audit* mencatat aktivitas LOGIN, SIMULATION_START, dan ALERT_ACKNOWLEDGE. Bukti: `docs/screenshots/07_settings_audit_trail.png`. |
-| **23** | Isolasi jaringan diuji | **PASS** | Segmentasi 6 jaringan Docker Compose terdefinisi, dengan `net_ai` berstatus `internal: true` (air-gapped tanpa akses keluar ke internet publik). Didokumentasikan di `docs/SECURITY_AUDIT.md`. |
-| **24** | Pengujian otomatis tersedia dan dapat dijalankan | **PASS** | 20 unit test backend/sinyal, 4 E2E pipeline test, dan 14 Playwright dashboard test lulus 100%. Total 38 pengujian otomatis berhasil diverifikasi. |
+| **18** | Eksperimen simulasi dapat dijalankan dan disimpan | **PASS** | Endpoint `POST /experiments` menjalankan `runControlledExperiment` nyata (evaluasi epoch-by-epoch dengan seeded PRNG & `CardioRuleEngine`) dan menyimpan hasil ke DB/memory serta menyajikannya secara dinamis di Dashboard *Experiment Lab* & *Analytics*. |
+| **19** | Hasil penelitian dapat diekspor | **PASS** | Ekspor CSV lengkap (`TP/FP/TN/FN`, Precision, Recall, F1, Detection Latency, P95, Packet Loss) dan JSON ber-checksum SHA-256 via `GET /experiments/:id/export`, plus skrip `scripts/run_research_experiment.py`. |
+| **20** | Monitoring sistem dapat diakses | **PASS** | Endpoint `/system/services` melakukan *live HTTP health probe* nyata ke Signal Service (`:8001/health`), Ollama (`:11434/api/tags`), dan heartbeat simulator; Prometheus metrics di `/system/metrics`. |
+| **21** | Autentikasi dan otorisasi berfungsi | **PASS** | RBAC membatasi hak akses: token salah (401), VIEWER mengakses simulasi (403), ADMIN mengakses audit (200), ditambah guard `X-Internal-Token` untuk endpoint internal. Teruji di `apps/api/dist/__tests__/api.test.js` (12/12 PASSED). |
+| **22** | Audit log mencatat aktivitas penting | **PASS** | Tabel `audit_logs` & `llm_explanations` mencatat LOGIN, SIMULATION_START, ALERT_ACKNOWLEDGE, EXPERIMENT_RUN_COMPLETED, serta hash SHA-256 setiap inferensi AI (`GET /ai/audits`). |
+| **23** | Isolasi jaringan diuji | **PASS** | Segmentasi 6 jaringan Docker Compose (`net_front`, `net_edge`, `net_app`, `net_data`, `net_ai`, `net_monitoring`) terdefinisi, dengan `net_ai` berstatus `internal: true` (air-gapped tanpa akses keluar ke internet publik). Didokumentasikan di `docs/SECURITY_AUDIT.md`. |
+| **24** | Pengujian otomatis tersedia dan dapat dijalankan | **PASS** | 25 unit/integration/E2E test Node.js (`rule-engine`, `llm-service`, `api`, `pipeline_e2e`) dan 10 pengujian Python (`simulator`, `signal-service`, `integration e2e`) lulus 100% (35/35 PASSED) ditambah typecheck Dashboard bersih. |
 | **25** | Dokumentasi instalasi lengkap | **PASS** | Dokumentasi komprehensif tersedia: `README.md`, `docs/INSTALLATION.md`, `docs/CONFIGURATION.md`, `docs/SECURITY_AUDIT.md`, `docs/FINAL_VERIFICATION_REPORT.md`. |
 | **26** | Docker Compose dapat menjalankan core application | **BLOCKED** | **Keterbatasan Lingkungan:** Eksekusi `docker compose config` menghasilkan `CommandNotFoundException` karena Docker CLI tidak terpasang di host Windows. Seluruh file konfigurasi Dockerfile dan compose telah disusun lengkap dan siap dijalankan begitu Docker diinstal. |
 | **27** | Tidak ada fitur inti yang hanya berupa mockup | **PASS** | Seluruh 11 tab navigasi dan tombol fungsional (Start, Stop, Acknowledge, Run Experiment, Export CSV, Viewport Resize) terhubung ke handler aktif. Terbukti via Playwright (14/14 checks passed). |

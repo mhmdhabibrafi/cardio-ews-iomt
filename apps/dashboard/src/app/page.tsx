@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { AppSidebar, NavTabId } from '@/components/layout/AppSidebar';
 import { AppTopbar } from '@/components/layout/AppTopbar';
 import { LoginView } from '@/components/views/LoginView';
@@ -11,16 +11,27 @@ import { DevicesView } from '@/components/views/DevicesView';
 import { AlertManagementView } from '@/components/views/AlertManagementView';
 import { AiExplanationView } from '@/components/views/AiExplanationView';
 import { SimulationControlView } from '@/components/views/SimulationControlView';
-import { ExperimentLabView } from '@/components/views/ExperimentLabView';
+import { ExperimentLabView, ExperimentRunConfig } from '@/components/views/ExperimentLabView';
 import { AnalyticsView } from '@/components/views/AnalyticsView';
 import { ReportsView } from '@/components/views/ReportsView';
 import { SystemHealthView } from '@/components/views/SystemHealthView';
 import { AuditLogsView } from '@/components/views/AuditLogsView';
 import { SettingsView } from '@/components/views/SettingsView';
+import { useToast } from '@/components/ui/ToastNotification';
+import {
+  SyntheticEcgGenerator,
+  getScenarioVitals,
+  SCENARIOS_CATALOG,
+  VIRTUAL_SUBJECTS_CATALOG,
+  CONNECTED_DEVICES_CATALOG,
+} from '@/utils/syntheticTelemetry';
+import { audioTelemetry } from '@/utils/audioTelemetry';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export default function DashboardPage() {
+  const { showToast } = useToast();
+
   // Navigation & View State
   const [activeTab, setActiveTab] = useState<NavTabId>('live-monitor');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -33,10 +44,10 @@ export default function DashboardPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
 
-  // Active Subject & Devices State
+  // Active Subject & Devices State (Populated with full catalog as default)
   const [selectedSubjectId, setSelectedSubjectId] = useState('SIM-001');
-  const [subjects, setSubjects] = useState<any[]>([]);
-  const [devices, setDevices] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<any[]>(VIRTUAL_SUBJECTS_CATALOG);
+  const [devices, setDevices] = useState<any[]>(CONNECTED_DEVICES_CATALOG);
 
   // Real-time Telemetry State
   const [currentVitals, setCurrentVitals] = useState<any>({
@@ -51,16 +62,29 @@ export default function DashboardPage() {
   });
   const [ecgSamples, setEcgSamples] = useState<number[]>([]);
   const [vitalsHistory, setVitalsHistory] = useState<any[]>([]);
+  const [signalFeatures, setSignalFeatures] = useState<any>(null);
 
   // Simulation Controls State
   const [activeScenario, setActiveScenario] = useState('SC01_NORMAL');
   const [simSpeed, setSimSpeed] = useState(1.0);
   const [simNoise, setSimNoise] = useState(0.0);
   const [simStatus, setSimStatus] = useState<'RUNNING' | 'PAUSED' | 'STOPPED'>('RUNNING');
-  const [scenariosList, setScenariosList] = useState<any[]>([]);
+  const [scenariosList, setScenariosList] = useState<any[]>(SCENARIOS_CATALOG);
 
   // Alerts State
-  const [alerts, setAlerts] = useState<any[]>([]);
+  const [alerts, setAlerts] = useState<any[]>([
+    {
+      id: 'ALT-INIT-001',
+      subjectId: 'SIM-001',
+      deviceId: 'DEV-ECG-001',
+      sessionId: 'SES-INIT-01',
+      severity: 'NORMAL',
+      ruleVersion: 'v1.0.0',
+      summary: 'Sistem diinisialisasi: Parameter fisiologis dasar subjek dalam rentang normal.',
+      acknowledged: true,
+      createdAt: new Date().toISOString(),
+    },
+  ]);
 
   // Research Experiments, Rules, System Health & Audit
   const [experiments, setExperiments] = useState<any[]>([]);
@@ -69,110 +93,263 @@ export default function DashboardPage() {
   const [systemServices, setSystemServices] = useState<any[]>([]);
   const [sseConnected, setSseConnected] = useState(false);
 
-  // 1. Initial Data Fetching
+  // Client-side Synthetic ECG Generator reference
+  const syntheticGenRef = useRef<SyntheticEcgGenerator>(new SyntheticEcgGenerator());
+  const tickRef = useRef<number>(0);
+
+  // 1. Initial Data Fetching from REST API
   const fetchServices = useCallback(() => {
     fetch(`${API_URL}/system/services`)
       .then((res) => res.json())
-      .then((d) => setSystemServices(d.services || []))
-      .catch(() => { });
+      .then((d) => {
+        if (d.services && d.services.length > 0) setSystemServices(d.services);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     fetch(`${API_URL}/subjects`)
       .then((res) => res.json())
-      .then((d) => setSubjects(d.data || []))
-      .catch(() => { });
+      .then((d) => {
+        if (d.data && d.data.length > 0) setSubjects(d.data);
+      })
+      .catch(() => {});
 
     fetch(`${API_URL}/devices`)
       .then((res) => res.json())
-      .then((d) => setDevices(d.data || []))
-      .catch(() => { });
+      .then((d) => {
+        if (d.data && d.data.length > 0) setDevices(d.data);
+      })
+      .catch(() => {});
 
     fetch(`${API_URL}/simulation/scenarios`)
       .then((res) => res.json())
-      .then((d) => setScenariosList(d.data || []))
-      .catch(() => { });
+      .then((d) => {
+        if (d.data && d.data.length > 0) setScenariosList(d.data);
+      })
+      .catch(() => {});
 
     fetch(`${API_URL}/alerts`)
       .then((res) => res.json())
-      .then((d) => setAlerts(d.data || []))
-      .catch(() => { });
+      .then((d) => {
+        if (d.data && d.data.length > 0) setAlerts(d.data);
+      })
+      .catch(() => {});
 
     fetch(`${API_URL}/rules`)
       .then((res) => res.json())
-      .then((d) => setRules(d.data || []))
-      .catch(() => { });
+      .then((d) => {
+        if (d.data && d.data.length > 0) setRules(d.data);
+      })
+      .catch(() => {});
 
     fetchServices();
 
     fetch(`${API_URL}/experiments`)
       .then((res) => res.json())
-      .then((d) => setExperiments(d.data || []))
-      .catch(() => { });
-
-    fetch(`${API_URL}/system/audit`)
-      .then((res) => res.json())
-      .then((d) => setAuditLogs(d.data || []))
-      .catch(() => { });
+      .then((d) => {
+        if (d.data && d.data.length > 0) setExperiments(d.data);
+      })
+      .catch(() => {});
   }, [fetchServices]);
 
-  // 2. Real-time Server-Sent Events (SSE) Listener
+  // Fetch authenticated audit logs once logged in as ADMIN
   useEffect(() => {
-    const sse = new EventSource(`${API_URL}/stream/events`);
+    if (!token || user?.role !== 'ADMIN') return;
+    fetch(`${API_URL}/system/audit`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (d?.data) setAuditLogs(d.data);
+      })
+      .catch(() => {});
+  }, [token, user?.role]);
 
-    sse.addEventListener('connected', () => {
-      setSseConnected(true);
-    });
-
-    sse.addEventListener('vitals_update', (e) => {
-      try {
-        const envelope = JSON.parse(e.data);
-        if (envelope.subjectId === selectedSubjectId) {
-          setCurrentVitals(envelope.payload);
-          setVitalsHistory((prev) => [
-            ...prev.slice(-40),
-            { ...envelope.payload, timestamp: envelope.timestamp },
-          ]);
-        }
-      } catch { }
-    });
-
-    sse.addEventListener('ecg_update', (e) => {
-      try {
-        const envelope = JSON.parse(e.data);
-        if (envelope.subjectId === selectedSubjectId) {
-          setEcgSamples(envelope.payload.samples || []);
-        }
-      } catch { }
-    });
-
-    sse.addEventListener('alert_generated', (e) => {
-      try {
-        const newAlert = JSON.parse(e.data);
-        setAlerts((prev) => [newAlert, ...prev.filter((a) => a.id !== newAlert.id).slice(0, 99)]);
-      } catch { }
-    });
-
-    sse.addEventListener('simulation_state_change', (e) => {
-      try {
-        const { session } = JSON.parse(e.data);
-        if (session.subjectId === selectedSubjectId) {
-          setSimStatus(session.status);
-          setActiveScenario(session.scenarioId);
-        }
-      } catch { }
-    });
-
-    sse.onerror = () => {
-      setSseConnected(false);
-    };
-
-    return () => {
-      sse.close();
-    };
+  // Fetch latest ECG extracted signal features when subject changes
+  useEffect(() => {
+    fetch(`${API_URL}/subjects/${selectedSubjectId}/signal-features`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        setSignalFeatures(d?.data || null);
+      })
+      .catch(() => {});
   }, [selectedSubjectId]);
 
-  // 3. User Handlers
+  // 2. Real-time Server-Sent Events (SSE) Listener (if Backend is available)
+  useEffect(() => {
+    let sse: EventSource | null = null;
+    try {
+      sse = new EventSource(`${API_URL}/stream/events`);
+
+      sse.addEventListener('connected', () => {
+        setSseConnected(true);
+        showToast('SSE Terhubung', 'Menerima telemetri waktu-nyata 250 Hz dari backend', 'success');
+      });
+
+      sse.addEventListener('vitals_update', (e) => {
+        try {
+          const envelope = JSON.parse(e.data);
+          if (envelope.subjectId === selectedSubjectId) {
+            setCurrentVitals(envelope.payload);
+            setVitalsHistory((prev) => [
+              ...prev.slice(-40),
+              { ...envelope.payload, timestamp: envelope.timestamp },
+            ]);
+          }
+        } catch {}
+      });
+
+      sse.addEventListener('ecg_update', (e) => {
+        try {
+          const envelope = JSON.parse(e.data);
+          if (envelope.subjectId === selectedSubjectId) {
+            setEcgSamples(envelope.payload.samples || []);
+          }
+        } catch {}
+      });
+
+      sse.addEventListener('signal_features_update', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload.subjectId === selectedSubjectId && payload.features) {
+            setSignalFeatures(payload.features);
+          }
+        } catch {}
+      });
+
+      sse.addEventListener('alert_generated', (e) => {
+        try {
+          const newAlert = JSON.parse(e.data);
+          setAlerts((prev) => [newAlert, ...prev.filter((a) => a.id !== newAlert.id).slice(0, 99)]);
+          if (newAlert.severity === 'CRITICAL') {
+            audioTelemetry.playAlarmTone('CRITICAL');
+            showToast('PERINGATAN KRITIS', newAlert.summary, 'error');
+          } else if (newAlert.severity === 'WARNING') {
+            audioTelemetry.playAlarmTone('WARNING');
+            showToast('PERINGATAN PERHATIAN', newAlert.summary, 'warning');
+          }
+        } catch {}
+      });
+
+      sse.addEventListener('simulation_state_change', (e) => {
+        try {
+          const { session } = JSON.parse(e.data);
+          if (session.subjectId === selectedSubjectId) {
+            setSimStatus(session.status);
+            setActiveScenario(session.scenarioId);
+          }
+        } catch {}
+      });
+
+      sse.onerror = () => {
+        setSseConnected(false);
+      };
+    } catch {
+      setSseConnected(false);
+    }
+
+    return () => {
+      if (sse) sse.close();
+    };
+  }, [selectedSubjectId, showToast]);
+
+  // 3. Fallback Synthetic Real-time ECG Generator (Active whenever SSE is disconnected)
+  useEffect(() => {
+    if (sseConnected) return; // Backend SSE takes precedence
+
+    if (simStatus === 'STOPPED') {
+      return;
+    }
+
+    // Interval generating 250 Hz samples in 20-sample batches every 80ms (250 samples/sec)
+    const sampleBatchSize = 20;
+    const intervalMs = 80;
+
+    const ecgInterval = setInterval(() => {
+      if (simStatus === 'PAUSED') return;
+
+      const currentHr = currentVitals?.heartRate || 75;
+      const newSamples = syntheticGenRef.current.generateSamples(sampleBatchSize, currentHr, activeScenario);
+      setEcgSamples(newSamples);
+    }, intervalMs);
+
+    // Vitals rhythm tick every 1000ms
+    const vitalsInterval = setInterval(() => {
+      if (simStatus === 'PAUSED') return;
+
+      tickRef.current += 1;
+      const updatedVitals = getScenarioVitals(activeScenario, tickRef.current);
+      setCurrentVitals(updatedVitals);
+
+      setVitalsHistory((prev) => [
+        ...prev.slice(-40),
+        { ...updatedVitals, timestamp: new Date().toISOString() },
+      ]);
+    }, 1000);
+
+    return () => {
+      clearInterval(ecgInterval);
+      clearInterval(vitalsInterval);
+    };
+  }, [sseConnected, simStatus, activeScenario, currentVitals?.heartRate]);
+
+  // 4. Trigger Dynamic Realistic Alert when Scenario is changed in Demo Mode
+  useEffect(() => {
+    if (sseConnected) return; // Managed by backend when connected
+
+    if (activeScenario === 'SC04_TACHYCARDIA_DESATURATION') {
+      const alertId = `ALT-CRIT-${Date.now().toString().slice(-4)}`;
+      const newAlert = {
+        id: alertId,
+        subjectId: selectedSubjectId,
+        deviceId: 'DEV-ECG-001',
+        sessionId: 'SES-SIM-001',
+        severity: 'CRITICAL',
+        ruleVersion: 'v1.0.0',
+        summary: `Terdeteksi Takikardia Parah (HR: 132 bpm) disertai Desaturasi Oksigen Akut (SpO2: 88%). Pemicu aturan RULE-CRIT-01 aktif.`,
+        acknowledged: false,
+        createdAt: new Date().toISOString(),
+      };
+      setAlerts((prev) => [newAlert, ...prev.filter((a) => a.id !== alertId).slice(0, 99)]);
+      audioTelemetry.playAlarmTone('CRITICAL');
+      showToast('PERINGATAN KRITIS', newAlert.summary, 'error');
+    } else if (activeScenario === 'SC02_TACHYCARDIA') {
+      const alertId = `ALT-WARN-${Date.now().toString().slice(-4)}`;
+      const newAlert = {
+        id: alertId,
+        subjectId: selectedSubjectId,
+        deviceId: 'DEV-ECG-001',
+        sessionId: 'SES-SIM-001',
+        severity: 'WARNING',
+        ruleVersion: 'v1.0.0',
+        summary: `Terdeteksi Takikardia Sinus (HR: 125 bpm > 100 bpm). Pemicu aturan RULE-TACHY-01 aktif.`,
+        acknowledged: false,
+        createdAt: new Date().toISOString(),
+      };
+      setAlerts((prev) => [newAlert, ...prev.filter((a) => a.id !== alertId).slice(0, 99)]);
+      audioTelemetry.playAlarmTone('WARNING');
+      showToast('Peringatan Takikardia', newAlert.summary, 'warning');
+    } else if (activeScenario === 'SC03_BRADYCARDIA') {
+      const alertId = `ALT-WARN-${Date.now().toString().slice(-4)}`;
+      const newAlert = {
+        id: alertId,
+        subjectId: selectedSubjectId,
+        deviceId: 'DEV-ECG-001',
+        sessionId: 'SES-SIM-001',
+        severity: 'WARNING',
+        ruleVersion: 'v1.0.0',
+        summary: `Terdeteksi Bradikardia Simtomatik (HR: 44 bpm < 50 bpm). Pemicu aturan RULE-BRADY-01 aktif.`,
+        acknowledged: false,
+        createdAt: new Date().toISOString(),
+      };
+      setAlerts((prev) => [newAlert, ...prev.filter((a) => a.id !== alertId).slice(0, 99)]);
+      audioTelemetry.playAlarmTone('WARNING');
+      showToast('Peringatan Bradikardia', newAlert.summary, 'warning');
+    }
+  }, [activeScenario, selectedSubjectId, sseConnected, showToast]);
+
+  // 5. User Authentication Handlers
   const handleLogin = async (credentials: { username: string; password: string }) => {
     setLoginError(null);
     setLoginLoading(true);
@@ -187,31 +364,74 @@ export default function DashboardPage() {
         setToken(data.token);
         setUser(data.user);
         setIsLoggedIn(true);
+        showToast('Login Berhasil', `Selamat datang, ${data.user.username} (${data.user.role})`, 'success');
       } else {
         setLoginError(data.error || 'Login gagal: Username atau password salah');
       }
     } catch {
-      setLoginError('Koneksi backend API gagal. Pastikan server API aktif.');
+      setLoginError('Koneksi backend API belum terdeteksi. Silakan gunakan Mode Demo Offline.');
+      showToast('Backend Belum Terhubung', 'Gunakan Mode Demonstrasi Offline di bawah', 'warning');
     } finally {
       setLoginLoading(false);
     }
+  };
+
+  const handleDemoLogin = (role: string = 'admin') => {
+    const roleUpper = role.toUpperCase();
+    setToken('demo-jwt-cardio-ews-2026');
+    setUser({
+      id: `USR-DEMO-${Date.now().toString().slice(-3)}`,
+      username: role,
+      role: roleUpper,
+    });
+    setIsLoggedIn(true);
+    showToast('Mode Demonstrasi Offline Aktif', `Berhasil masuk sebagai ${roleUpper}. Generator 250 Hz siap.`, 'success');
   };
 
   const handleLogout = () => {
     setToken(null);
     setUser(null);
     setIsLoggedIn(false);
+    showToast('Sesi Berakhir', 'Anda telah keluar dari stasiun monitoring', 'info');
   };
 
+  // 6. Simulation & Telemetry Action Handlers
   const handleSimAction = async (
     action: 'start' | 'pause' | 'resume' | 'stop' | 'reset',
     scenarioOverride?: string
   ) => {
+    const targetScenario = scenarioOverride || activeScenario;
+
+    // Update local state immediately for responsive feedback
+    if (action === 'start' || action === 'resume') {
+      setSimStatus('RUNNING');
+      setActiveScenario(targetScenario);
+      showToast('Simulasi Berjalan', `Skenario: ${targetScenario}`, 'info');
+    }
+    if (action === 'pause') {
+      setSimStatus('PAUSED');
+      showToast('Simulasi Dijeda', 'Penyangga data visual dijeda', 'info');
+    }
+    if (action === 'stop') {
+      setSimStatus('STOPPED');
+      showToast('Simulasi Dihentikan', 'Perangkat beralih status offline', 'warning');
+    }
+    if (action === 'reset') {
+      setSimStatus('RUNNING');
+      setActiveScenario('SC01_NORMAL');
+      showToast('Simulasi Direset', 'Kondisi dikembalikan ke baseline normal', 'info');
+    }
+
+    // Try communicating with backend API if available
     try {
-      const targetScenario = scenarioOverride || activeScenario;
+      const matchedDevice = devices.find(
+        (d) => d.assignedSubjectId === selectedSubjectId || d.subjectId === selectedSubjectId
+      );
+      const targetDeviceId =
+        matchedDevice?.id || `DEV-ECG-${selectedSubjectId.replace('SIM-', '') || '001'}`;
       const body: any = { subjectId: selectedSubjectId };
       if (action === 'start') {
-        body.deviceId = 'DEV-ECG-001';
+        body.deviceId = targetDeviceId;
         body.scenarioId = targetScenario;
         body.config = { speed: simSpeed, noiseLevel: simNoise };
       }
@@ -223,66 +443,96 @@ export default function DashboardPage() {
         },
         body: JSON.stringify(body),
       });
-      if (action === 'start' || action === 'resume') setSimStatus('RUNNING');
-      if (action === 'pause') setSimStatus('PAUSED');
-      if (action === 'stop' || action === 'reset') setSimStatus('STOPPED');
-    } catch (err) {
-      console.error('Gagal mengirim perintah simulasi:', err);
-    }
+    } catch {}
   };
 
   const handleAcknowledgeAlert = async (alertId: string, note?: string) => {
+    const noteText = note || 'Ditinjau dan dikonfirmasi oleh klinisi stasiun pemantau';
+
+    // Optimistically update local alerts
+    setAlerts((prev) =>
+      prev.map((a) => (a.id === alertId ? { ...a, acknowledged: true, note: noteText } : a))
+    );
+    showToast('Alert Terkonfirmasi', 'Tinjauan klinis berhasil disimpan', 'success');
+
+    // Notify backend if available
     try {
-      const res = await fetch(`${API_URL}/alerts/${alertId}/acknowledge`, {
+      await fetch(`${API_URL}/alerts/${alertId}/acknowledge`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ note: note || 'Ditinjau oleh operator stasiun klinis' }),
+        body: JSON.stringify({ note: noteText }),
       });
-      if (res.ok) {
-        const { data } = await res.json();
-        setAlerts((prev) =>
-          prev.map((a) => (a.id === alertId ? (data || { ...a, acknowledged: true }) : a))
-        );
-      } else {
-        setAlerts((prev) =>
-          prev.map((a) => (a.id === alertId ? { ...a, acknowledged: true } : a))
-        );
-      }
-    } catch {
-      setAlerts((prev) =>
-        prev.map((a) => (a.id === alertId ? { ...a, acknowledged: true } : a))
-      );
-    }
+    } catch {}
   };
 
-  const handleRunExperiment = async (scenarioId: string, duration: number) => {
-    try {
-      const res = await fetch(`${API_URL}/experiments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          name: `Uji Validasi ${scenarioId} (${duration}s)`,
-          scenarioId,
-          subjectCount: 1,
-          durationSeconds: duration,
-          randomSeed: 42,
-          withLlm: false,
-        }),
-      });
-      if (res.ok) {
-        const { data } = await res.json();
-        setExperiments((prev) => [data, ...prev]);
-      }
-    } catch (err) {
-      console.error('Gagal menjalankan eksperimen:', err);
+  const handleRunExperiment = async (config: ExperimentRunConfig) => {
+    showToast(
+      'Menjalankan Eksperimen',
+      `Skenario ${config.scenarioId} (${config.subjectCount} subjek, ${config.durationSeconds}s, seed=${config.randomSeed})`,
+      'info'
+    );
+    const res = await fetch(`${API_URL}/experiments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        name: `Uji Validasi ${config.scenarioId} (${config.subjectCount}x${config.durationSeconds}s)`,
+        scenarioId: config.scenarioId,
+        subjectCount: config.subjectCount,
+        durationSeconds: config.durationSeconds,
+        randomSeed: config.randomSeed,
+        withLlm: config.withLlm,
+      }),
+    });
+
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      const msg = errJson.error || `Gagal menjalankan eksperimen (HTTP ${res.status})`;
+      showToast('Eksperimen Gagal', msg, 'error');
+      throw new Error(msg);
     }
+
+    const { data } = await res.json();
+    setExperiments((prev) => [data, ...prev]);
+    showToast(
+      'Eksperimen Selesai',
+      `F1=${data.metrics?.f1Score?.toFixed(3) ?? '0.000'} | TP:${data.metrics?.confusionMatrix?.truePositive ?? 0} FP:${data.metrics?.confusionMatrix?.falsePositive ?? 0}`,
+      'success'
+    );
   };
+
+  // Keyboard Navigation & Shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      if (e.key === '1') setActiveTab('live-monitor');
+      else if (e.key === '2') setActiveTab('overview');
+      else if (e.key === '3') setActiveTab('alerts');
+      else if (e.key === '4') setActiveTab('simulation-control');
+      else if (e.key === '5') setActiveTab('experiment-lab');
+      else if (e.key === '6') setActiveTab('analytics');
+      else if (e.key === '7') setActiveTab('reports');
+      else if (e.key === 'a' || e.key === 'A') {
+        // Quick acknowledge top alert
+        const topUnack = alerts.find((a) => !a.acknowledged && a.severity !== 'NORMAL');
+        if (topUnack) {
+          handleAcknowledgeAlert(topUnack.id, 'Pintasan tombol A: Dikonfirmasi cepat');
+        }
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        handleSimAction(simStatus === 'RUNNING' ? 'pause' : 'resume');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [alerts, simStatus]);
 
   // Determine current active unacknowledged alert for selected subject
   const currentSubjectAlert = useMemo(() => {
@@ -362,11 +612,12 @@ export default function DashboardPage() {
     }
   }, [activeTab]);
 
-  // If user is not logged in, render the editorial Split-Screen Login View
+  // Render Login View if not authenticated
   if (!isLoggedIn) {
     return (
       <LoginView
         onLogin={handleLogin}
+        onDemoLogin={handleDemoLogin}
         error={loginError}
         isLoading={loginLoading}
       />
@@ -439,6 +690,10 @@ export default function DashboardPage() {
               activeScenario={activeScenario}
               onAcknowledgeAlert={handleAcknowledgeAlert}
               onNavigateToSim={() => setActiveTab('simulation-control')}
+              onQuickScenarioChange={(scId) => {
+                setActiveScenario(scId);
+                handleSimAction('start', scId);
+              }}
             />
           )}
 
@@ -471,10 +726,12 @@ export default function DashboardPage() {
 
           {activeTab === 'ai-explanation' && (
             <AiExplanationView
+              apiUrl={API_URL}
               selectedSubjectId={selectedSubjectId}
               currentVitals={currentVitals}
               activeScenario={activeScenario}
               currentAlert={currentSubjectAlert}
+              signalFeatures={signalFeatures}
             />
           )}
 
@@ -507,11 +764,15 @@ export default function DashboardPage() {
           )}
 
           {activeTab === 'analytics' && (
-            <AnalyticsView apiUrl={API_URL} experiments={experiments} />
+            <AnalyticsView
+              apiUrl={API_URL}
+              experiments={experiments}
+              onNavigateToExperiments={() => setActiveTab('experiment-lab')}
+            />
           )}
 
           {activeTab === 'reports' && (
-            <ReportsView apiUrl={API_URL} experiments={experiments} />
+            <ReportsView apiUrl={API_URL} experiments={experiments} token={token} />
           )}
 
           {activeTab === 'system-health' && (

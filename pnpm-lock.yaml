@@ -17,6 +17,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@cardio-ews/llm-service':
+        specifier: workspace:*
+        version: link:../../services/llm-service
       '@cardio-ews/rule-engine':
         specifier: workspace:*
         version: link:../../packages/rule-engine

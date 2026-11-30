@@ -14,6 +14,7 @@ const MQTT_PORT = parseInt(process.env.MQTT_BROKER_PORT || '1883', 10);
 const MQTT_USER = process.env.MQTT_USERNAME || 'cardio_simulator';
 const MQTT_PASS = process.env.MQTT_PASSWORD || 'sim_mqtt_secret_2026';
 const API_URL = process.env.API_URL || 'http://localhost:4000';
+const INTERNAL_SERVICE_TOKEN = process.env.INTERNAL_SERVICE_TOKEN || '';
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
 const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379', 10);
 
@@ -66,7 +67,10 @@ async function handleVitalsMessage(raw: string) {
     // Direct Forward to Fastify API
     await fetch(`${API_URL}/internal/telemetry/vitals`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(INTERNAL_SERVICE_TOKEN ? { 'X-Internal-Token': INTERNAL_SERVICE_TOKEN } : {}),
+      },
       body: JSON.stringify({ envelope: env }),
     }).catch(() => {});
   } catch (err) {
@@ -95,7 +99,10 @@ async function handleEcgMessage(raw: string) {
 
     await fetch(`${API_URL}/internal/telemetry/ecg`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(INTERNAL_SERVICE_TOKEN ? { 'X-Internal-Token': INTERNAL_SERVICE_TOKEN } : {}),
+      },
       body: JSON.stringify({ envelope: env }),
     }).catch(() => {});
   } catch (err) {

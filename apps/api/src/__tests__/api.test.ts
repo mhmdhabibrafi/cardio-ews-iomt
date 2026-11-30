@@ -126,7 +126,7 @@ describe('Fastify Backend API Integration & RBAC Security Tests', () => {
     assert.ok(Array.isArray(body.data));
   });
 
-  it('POST /experiments should allow ADMIN and create experiment run', async () => {
+  it('POST /experiments should allow ADMIN and execute real controlled evaluation', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/experiments',
@@ -142,6 +142,51 @@ describe('Fastify Backend API Integration & RBAC Security Tests', () => {
     });
     assert.strictEqual(res.statusCode, 201);
     const body = JSON.parse(res.body);
-    assert.strictEqual(body.data.status, 'RUNNING');
+    assert.strictEqual(body.data.status, 'COMPLETED');
+    assert.ok(body.data.metrics);
+    assert.strictEqual(body.data.metrics.totalMessagesExpected, 30);
+    assert.ok(body.data.metrics.confusionMatrix.truePositive > 0);
+    assert.ok(body.data.metrics.f1Score > 0.8);
+  });
+
+  it('POST /ai/explain should return deterministic Rule-Engine-aligned explanation and record LLM audit', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/ai/explain',
+      payload: {
+        subjectId: 'SIM-001',
+        mode: 'deterministic',
+        vitals: {
+          heartRate: 130,
+          spO2: 88,
+          respiratoryRate: 28,
+          systolicBp: 122,
+          diastolicBp: 80,
+          bodyTemperature: 37.2,
+          signalQuality: 'good',
+          deviceStatus: 'ONLINE',
+        },
+      },
+    });
+    assert.strictEqual(res.statusCode, 200);
+    const body = JSON.parse(res.body);
+    assert.strictEqual(body.data.explanation.severity, 'CRITICAL');
+    assert.ok(body.data.explanation.triggeredRules.includes('RULE_COMPOUND_TACHY_DESAT'));
+    assert.strictEqual(body.data.audit.validationStatus, 'FALLBACK_GENERATED');
+    assert.ok(body.data.audit.inputHash.length === 64);
+
+    const auditsRes = await app.inject({ method: 'GET', url: '/ai/audits' });
+    assert.strictEqual(auditsRes.statusCode, 200);
+    const auditsBody = JSON.parse(auditsRes.body);
+    assert.ok(auditsBody.data.length > 0);
+  });
+
+  it('GET /internal/simulation/desired-state should expose latest simulation control commands for Python simulator', async () => {
+    const res = await app.inject({ method: 'GET', url: '/internal/simulation/desired-state' });
+    assert.strictEqual(res.statusCode, 200);
+    const body = JSON.parse(res.body);
+    assert.ok(typeof body.commandSeq === 'number');
+    assert.ok(Array.isArray(body.devices));
+    assert.ok(body.devices.some((d: any) => d.deviceId === 'DEV-ECG-001'));
   });
 });

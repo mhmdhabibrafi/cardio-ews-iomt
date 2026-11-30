@@ -117,6 +117,8 @@ export interface RuleEvaluationResult {
   observations: string[];
   vitalsSnapshot: VitalSignsPayload;
   signalFeatures?: SignalFeatures;
+  shouldEmitAlert?: boolean;
+  cooldownSuppressed?: boolean;
   evaluatedAt: string;
 }
 

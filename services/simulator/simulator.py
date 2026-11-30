@@ -3,9 +3,11 @@ Cardio-EWS Medical Device Simulator
 Simulates continuous IoMT 1-Lead ECG and Vital Signs telemetry.
 """
 
+import os
 import time
 import json
 import uuid
+import random
 import datetime
 import threading
 from typing import Dict, Any, Optional
@@ -71,21 +73,28 @@ class VirtualMedicalDevice:
         self._stop_event = threading.Event()
 
     def start(self, scenario_id: str = "SC01_NORMAL", config: Optional[Dict[str, Any]] = None):
-        if self.is_running:
-            return
-        self.scenario_id = scenario_id
-        self.session_id = str(uuid.uuid4())
         if config:
-            self.speed = float(config.get("speed", 1.0))
+            self.speed = max(0.1, float(config.get("speed", 1.0)))
             self.noise_level = float(config.get("noiseLevel", 0.0))
             self.network_delay_ms = int(config.get("networkDelayMs", 0))
             self.packet_loss_rate = float(config.get("packetLossRate", 0.0))
             self.duplicate_rate = float(config.get("duplicateRate", 0.0))
 
-        self.is_running = True
-        self.is_paused = False
+        self.scenario_id = scenario_id
+        self.session_id = str(uuid.uuid4())
         self.start_time = time.time()
         self.accumulated_pause_time = 0.0
+        self.pause_start_time = None
+        self.is_paused = False
+
+        if self.is_running:
+            print(
+                f"[Simulator] Reconfigured running device {self.device_id} ({self.subject_id}) -> "
+                f"scenario={self.scenario_id}, speed={self.speed}x, noise={self.noise_level}"
+            )
+            return
+
+        self.is_running = True
         self.sequence_number = 0
         self._stop_event.clear()
 
@@ -219,23 +228,32 @@ class VirtualMedicalDevice:
         self._dispatch_telemetry("ecg", envelope)
 
     def _dispatch_telemetry(self, telemetry_type: str, envelope: Dict[str, Any]):
+        # Simulate packet loss if configured
+        if self.packet_loss_rate > 0.0 and random.random() < self.packet_loss_rate:
+            return
+
         # Simulate network delay if configured
         if self.network_delay_ms > 0:
             time.sleep(self.network_delay_ms / 1000.0)
 
-        # 1. Try MQTT if client connected
+        transmissions = 2 if (self.duplicate_rate > 0.0 and random.random() < self.duplicate_rate) else 1
         topic = f"cardio/v1/devices/{self.device_id}/{telemetry_type}"
-        sent_mqtt = False
-        if self.mqtt_client and getattr(self.mqtt_client, "is_connected", lambda: False)():
-            try:
-                self.mqtt_client.publish(topic, json.dumps(envelope), qos=1)
-                sent_mqtt = True
-            except Exception as e:
-                pass
+        url = f"{self.api_base_url}/internal/telemetry/{telemetry_type}"
 
-        # 2. Direct HTTP Dispatch to API internal endpoint (guarantees local dual-run operation)
-        try:
-            url = f"{self.api_base_url}/internal/telemetry/{telemetry_type}"
-            requests.post(url, json={"envelope": envelope}, timeout=1.0)
-        except Exception:
-            pass
+        for _ in range(transmissions):
+            # 1. Try MQTT if client connected
+            if self.mqtt_client and getattr(self.mqtt_client, "is_connected", lambda: False)():
+                try:
+                    self.mqtt_client.publish(topic, json.dumps(envelope), qos=1)
+                except Exception:
+                    pass
+
+            # 2. Direct HTTP Dispatch to API internal endpoint (guarantees local dual-run operation)
+            try:
+                headers = {}
+                internal_token = os.environ.get("INTERNAL_SERVICE_TOKEN")
+                if internal_token:
+                    headers["X-Internal-Token"] = internal_token
+                requests.post(url, json={"envelope": envelope}, headers=headers, timeout=1.0)
+            except Exception:
+                pass

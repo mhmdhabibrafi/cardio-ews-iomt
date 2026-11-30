@@ -6,12 +6,14 @@ import { MaterialIcon } from '../ui/MaterialIcon';
 
 interface LoginViewProps {
   onLogin: (credentials: { username: string; password: string }) => Promise<void>;
+  onDemoLogin?: (role: string) => void;
   error?: string | null;
   isLoading?: boolean;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLogin,
+  onDemoLogin,
   error,
   isLoading = false,
 }) => {
@@ -30,7 +32,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#080E1A] text-slate-100 overflow-hidden">
+    <div className="flex-1 min-h-0 h-full w-full flex flex-col lg:flex-row bg-[#080E1A] text-slate-100 overflow-y-auto">
       {/* Left Column: Brand & Medical Command Center Abstract Graphic */}
       <div className="relative flex-1 p-8 sm:p-12 lg:p-16 flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0B1528] via-[#08101E] to-[#050A14] border-b lg:border-b-0 lg:border-r border-slate-800/80">
         {/* Subtle Background ECG Grid Graphic */}
@@ -128,16 +130,31 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </p>
           </div>
 
-          {/* Error Message */}
+          {/* Error Message & Offline Fallback Suggestion */}
           {error && (
             <motion.div
               id="login-error-msg"
               initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
-              className="p-3.5 rounded-xl border border-rose-500/40 bg-rose-950/40 text-rose-300 text-xs flex items-center gap-2.5 font-medium"
+              className="p-4 rounded-xl border border-rose-500/40 bg-rose-950/40 text-rose-300 text-xs flex flex-col gap-2.5 font-medium"
             >
-              <MaterialIcon name="error" size={18} filled className="text-rose-400 shrink-0" />
-              <span>{error}</span>
+              <div className="flex items-center gap-2.5">
+                <MaterialIcon name="error" size={18} filled className="text-rose-400 shrink-0" />
+                <span>{error}</span>
+              </div>
+              {onDemoLogin && (
+                <div className="pt-2 border-t border-rose-800/60 flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-rose-200">Ingin menguji tanpa backend?</span>
+                  <button
+                    type="button"
+                    onClick={() => onDemoLogin('admin')}
+                    className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] transition shadow-soft flex items-center gap-1.5"
+                  >
+                    <MaterialIcon name="play_arrow" size={14} />
+                    <span>Buka Mode Demo</span>
+                  </button>
+                </div>
+              )}
             </motion.div>
           )}
 
@@ -252,6 +269,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <div className="text-[10px] text-slate-500 font-mono mt-0.5">Read-Only</div>
               </button>
             </div>
+
+            {onDemoLogin && (
+              <button
+                type="button"
+                onClick={() => onDemoLogin(username || 'admin')}
+                className="w-full mt-3 py-2.5 px-4 rounded-xl border border-teal-500/40 bg-teal-950/30 hover:bg-teal-900/40 text-teal-300 font-semibold text-xs transition shadow-soft flex items-center justify-center gap-2 group"
+              >
+                <MaterialIcon name="science" size={16} className="text-teal-400 group-hover:rotate-12 transition-transform" />
+                <span>Masuk Mode Demonstrasi Offline (Tanpa Perlu Backend API)</span>
+              </button>
+            )}
           </div>
         </motion.div>
       </div>

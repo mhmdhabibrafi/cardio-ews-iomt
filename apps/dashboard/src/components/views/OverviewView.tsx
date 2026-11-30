@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import dynamic from 'next/dynamic';
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false });
+import { useTheme } from '@/context/ThemeContext';
 import { PageHeader } from '../ui/PageHeader';
 import { MetricCard } from '../ui/MetricCard';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -31,6 +32,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onNavigateToAlerts,
   onNavigateToSim,
 }) => {
+  const { actualTheme } = useTheme();
+  const isDark = actualTheme === 'dark';
+
   const unackAlerts = useMemo(() => alerts.filter((a) => !a.acknowledged && a.severity !== 'NORMAL'), [alerts]);
   const criticalAlerts = useMemo(() => alerts.filter((a) => a.severity === 'CRITICAL'), [alerts]);
   const warningAlerts = useMemo(() => alerts.filter((a) => a.severity === 'WARNING'), [alerts]);
@@ -42,14 +46,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       tooltip: {
         trigger: 'item',
         formatter: '{b}: {c} ({d}%)',
-        backgroundColor: '#111C2E',
-        borderColor: '#273449',
-        textStyle: { color: '#F8FAFC', fontSize: 12 },
+        backgroundColor: isDark ? '#111C2E' : '#FFFFFF',
+        borderColor: isDark ? '#273449' : '#E2E8F0',
+        textStyle: { color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 12 },
       },
       legend: {
         bottom: '0%',
         left: 'center',
-        textStyle: { color: '#94A3B8', fontSize: 11 },
+        textStyle: { color: isDark ? '#94A3B8' : '#64748B', fontSize: 11 },
         itemWidth: 10,
         itemHeight: 10,
       },
@@ -61,7 +65,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           avoidLabelOverlap: false,
           itemStyle: {
             borderRadius: 6,
-            borderColor: '#0E1626',
+            borderColor: isDark ? '#0E1626' : '#FFFFFF',
             borderWidth: 2,
           },
           label: { show: false },
@@ -70,7 +74,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               show: true,
               fontSize: 14,
               fontWeight: 'bold',
-              color: '#F8FAFC',
+              color: isDark ? '#F8FAFC' : '#0F172A',
             },
           },
           data: [
@@ -82,7 +86,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         },
       ],
     };
-  }, [criticalAlerts.length, warningAlerts.length, normalAlerts.length, alerts]);
+  }, [criticalAlerts.length, warningAlerts.length, normalAlerts.length, alerts, isDark]);
 
   return (
     <div className="space-y-6">

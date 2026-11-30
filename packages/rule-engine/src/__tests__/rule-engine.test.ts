@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { CardioRuleEngine } from '../index';
-import { RuleDefinition, VitalSignsPayload } from '@cardio-ews/shared-types';
+import { RuleDefinition, SignalFeatures, VitalSignsPayload } from '@cardio-ews/shared-types';
 
 const mockRules: RuleDefinition[] = [
   {
@@ -56,6 +56,19 @@ const mockRules: RuleDefinition[] = [
     severity: 'CRITICAL',
     reviewStatus: 'APPROVED',
   },
+  {
+    ruleId: 'RULE_ECG_ARRHYTHMIA_RMSSD',
+    version: '1.0.0',
+    name: 'Irregular Rhythm / High HRV Variability (RMSSD)',
+    description: 'RMSSD > 80 ms',
+    enabled: true,
+    parameter: 'rmssdMs',
+    operator: 'GT',
+    threshold: 80,
+    durationSeconds: 0,
+    severity: 'WARNING',
+    reviewStatus: 'APPROVED',
+  },
 ];
 
 const normalVitals: VitalSignsPayload = {
@@ -107,5 +120,66 @@ describe('CardioRuleEngine Unit Tests', () => {
     const offlineVitals: VitalSignsPayload = { ...normalVitals, deviceStatus: 'OFFLINE' };
     const result = engine.evaluate('SIM-001', offlineVitals);
     assert.strictEqual(result.severity, 'DISCONNECTED');
+  });
+
+  it('should detect SC05 irregular rhythm (arrhythmia) from ECG signalFeatures RMSSD', () => {
+    const engine = new CardioRuleEngine(mockRules);
+    const arrhythmiaFeatures: SignalFeatures = {
+      samplingRate: 250,
+      rPeakIndices: [100, 270, 510, 690, 960],
+      rrIntervalsMs: [680, 960, 720, 1080],
+      heartRateBpm: 72,
+      rrMeanMs: 860,
+      rrStdMs: 168.5,
+      rmssdMs: 280.4,
+      signalQuality: 'good',
+      leadOff: false,
+      valid: true,
+      warnings: [],
+      calculatedAt: new Date().toISOString(),
+    };
+    const result = engine.evaluate('SIM-001', normalVitals, arrhythmiaFeatures);
+    assert.strictEqual(result.severity, 'WARNING');
+    assert.ok(result.triggeredRules.some((r) => r.ruleId === 'RULE_ECG_ARRHYTHMIA_RMSSD'));
+    assert.strictEqual(result.shouldEmitAlert, true);
+  });
+
+  it('should apply hysteresis buffer to prevent threshold boundary flapping', () => {
+    const engine = new CardioRuleEngine(mockRules, { cooldownSeconds: 0, hysteresisPercent: 3 });
+    const t0 = 100000;
+    // Trigger HR > 100 at 105 bpm
+    const r1 = engine.evaluate('SIM-001', { ...normalVitals, heartRate: 105 }, undefined, t0);
+    assert.strictEqual(r1.severity, 'WARNING');
+
+    // Drops to 99 bpm (within 3% hysteresis zone of 100 -> 97..100): stays WARNING
+    const r2 = engine.evaluate('SIM-001', { ...normalVitals, heartRate: 99 }, undefined, t0 + 1000);
+    assert.strictEqual(r2.severity, 'WARNING');
+
+    // Drops to 96 bpm (below 97): clears to NORMAL
+    const r3 = engine.evaluate('SIM-001', { ...normalVitals, heartRate: 96 }, undefined, t0 + 2000);
+    assert.strictEqual(r3.severity, 'NORMAL');
+  });
+
+  it('should suppress duplicate alerts during cooldown but immediately emit on severity escalation', () => {
+    const engine = new CardioRuleEngine(mockRules, { cooldownSeconds: 15, hysteresisPercent: 0 });
+    const t0 = 200000;
+
+    // First WARNING emits
+    const r1 = engine.evaluate('SIM-001', { ...normalVitals, heartRate: 112 }, undefined, t0);
+    assert.strictEqual(r1.severity, 'WARNING');
+    assert.strictEqual(r1.shouldEmitAlert, true);
+    assert.strictEqual(r1.cooldownSuppressed, false);
+
+    // 5 seconds later, still WARNING -> cooldown suppresses emission
+    const r2 = engine.evaluate('SIM-001', { ...normalVitals, heartRate: 115 }, undefined, t0 + 5000);
+    assert.strictEqual(r2.severity, 'WARNING');
+    assert.strictEqual(r2.shouldEmitAlert, false);
+    assert.strictEqual(r2.cooldownSuppressed, true);
+
+    // 7 seconds later, escalates to CRITICAL -> bypasses cooldown and emits immediately
+    const r3 = engine.evaluate('SIM-001', { ...normalVitals, heartRate: 122, spO2: 88 }, undefined, t0 + 7000);
+    assert.strictEqual(r3.severity, 'CRITICAL');
+    assert.strictEqual(r3.shouldEmitAlert, true);
+    assert.strictEqual(r3.cooldownSuppressed, false);
   });
 });

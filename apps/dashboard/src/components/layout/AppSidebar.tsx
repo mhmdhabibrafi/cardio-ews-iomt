@@ -39,6 +39,8 @@ interface AppSidebarProps {
   user?: { username: string; role: string } | null;
   onLogout: () => void;
   unacknowledgedAlertsCount?: number;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -49,6 +51,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   user,
   onLogout,
   unacknowledgedAlertsCount = 0,
+  mobileOpen = false,
+  onCloseMobile,
 }) => {
   const groups: NavGroup[] = [
     {
@@ -88,9 +92,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
   return (
     <aside
-      className={`h-full border-r border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-[#0E1626]/95 backdrop-blur-md flex flex-col shrink-0 transition-all duration-300 z-30 ${
-        collapsed ? 'w-[76px]' : 'w-[256px]'
-      }`}
+      className={`fixed inset-y-0 left-0 z-50 md:static h-full border-r border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-[#0E1626]/95 backdrop-blur-md flex flex-col shrink-0 transition-all duration-300 ${
+        mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+      } ${collapsed ? 'md:w-[76px] w-[256px]' : 'w-[256px]'}`}
     >
       {/* Sidebar Header: Brand & Collapse Toggle */}
       <div className={`h-[72px] border-b border-slate-200/80 dark:border-slate-800/80 flex items-center shrink-0 ${
@@ -153,14 +157,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 <div key={item.id} className="relative group/navitem">
                   <button
                     id={`nav-tab-${item.id}`}
-                    onClick={() => onSelectTab(item.id)}
-                    className={`relative w-full flex items-center rounded-xl font-medium transition-all group ${
-                      collapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5 text-[13px]'
-                    } ${
-                      isActive
+                    onClick={() => {
+                      onSelectTab(item.id);
+                      onCloseMobile?.();
+                    }}
+                    className={`relative w-full flex items-center rounded-xl font-medium transition-all group ${collapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5 text-[13px]'
+                      } ${isActive
                         ? 'bg-blue-50/90 dark:bg-blue-950/50 text-brand-700 dark:text-blue-300 font-semibold shadow-soft-sm ring-1 ring-brand-500/20'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/60'
-                    }`}
+                      }`}
                     title={collapsed ? item.label : undefined}
                   >
                     {/* Active Indicator Bar on left only when expanded */}

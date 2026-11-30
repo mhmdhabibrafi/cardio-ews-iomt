@@ -4,6 +4,9 @@ Generates local CA, Server Key, and Server Certificate.
 """
 
 import os
+import base64
+import hashlib
+import secrets
 import datetime
 from pathlib import Path
 
@@ -75,6 +78,31 @@ def generate_certificates(output_dir: str):
     print(f"[CertGen] Successfully generated TLS certificates in {out}")
 
 
+def _mosquitto_pbkdf2_hash(password: str, iterations: int = 101) -> str:
+    """Generates a Mosquitto 2.0 compatible $7$ PBKDF2-SHA512 password entry."""
+    salt = secrets.token_bytes(12)
+    dk = hashlib.pbkdf2_hmac("sha512", password.encode("utf-8"), salt, iterations)
+    salt_b64 = base64.b64encode(salt).decode("ascii")
+    dk_b64 = base64.b64encode(dk).decode("ascii")
+    return f"$7${iterations}${salt_b64}${dk_b64}"
+
+
+def generate_mosquitto_password_file(config_dir: str):
+    """Creates broker/config/password_file for least-privilege MQTT ACL users."""
+    cfg = Path(config_dir)
+    cfg.mkdir(parents=True, exist_ok=True)
+    sim_pass = os.environ.get("MQTT_SIMULATOR_PASSWORD", "sim_mqtt_secret_2026")
+    ing_pass = os.environ.get("MQTT_INGESTION_PASSWORD", "ing_mqtt_secret_2026")
+    lines = [
+        f"cardio_simulator:{_mosquitto_pbkdf2_hash(sim_pass)}",
+        f"cardio_ingestion:{_mosquitto_pbkdf2_hash(ing_pass)}",
+    ]
+    pw_path = cfg / "password_file"
+    pw_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"[CertGen] Successfully generated Mosquitto PBKDF2-SHA512 password_file at {pw_path}")
+
+
 if __name__ == "__main__":
-    certs_path = os.path.join(os.path.dirname(__file__), "../broker/certs")
-    generate_certificates(certs_path)
+    base_dir = os.path.dirname(__file__)
+    generate_certificates(os.path.join(base_dir, "../broker/certs"))
+    generate_mosquitto_password_file(os.path.join(base_dir, "../broker/config"))

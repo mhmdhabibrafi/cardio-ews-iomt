@@ -6,6 +6,7 @@ import pytest
 import numpy as np
 from ecg_generator import ContinuousEcgGenerator
 from scenario_manager import ScenarioManager
+from simulator import VirtualMedicalDevice
 
 
 def test_ecg_sample_count():
@@ -68,3 +69,30 @@ def test_all_10_scenarios_ranges():
         assert 50 <= vitals["spO2"] <= 100, f"SpO2 out of bounds in {sc}: {vitals['spO2']}"
         assert 5 <= vitals["respiratoryRate"] <= 60, f"RR out of bounds in {sc}: {vitals['respiratoryRate']}"
         assert 40 <= vitals["systolicBp"] <= 250, f"SBP out of bounds in {sc}: {vitals['systolicBp']}"
+
+
+def test_virtual_device_reconfigure_and_lifecycle():
+    dev = VirtualMedicalDevice(
+        device_id="DEV-ECG-001",
+        subject_id="SIM-001",
+        api_base_url="http://127.0.0.1:59999",
+    )
+    try:
+        dev.start(scenario_id="SC01_NORMAL", config={"speed": 1.0, "noiseLevel": 0.0})
+        assert dev.is_running is True
+        assert dev.scenario_id == "SC01_NORMAL"
+
+        # Reconfiguring while already running must switch scenario & config immediately
+        dev.start(scenario_id="SC04_TACHYCARDIA_DESATURATION", config={"speed": 2.0, "noiseLevel": 0.15})
+        assert dev.is_running is True
+        assert dev.scenario_id == "SC04_TACHYCARDIA_DESATURATION"
+        assert dev.speed == 2.0
+        assert dev.noise_level == 0.15
+
+        dev.pause()
+        assert dev.is_paused is True
+        dev.resume()
+        assert dev.is_paused is False
+    finally:
+        dev.stop()
+        assert dev.is_running is False

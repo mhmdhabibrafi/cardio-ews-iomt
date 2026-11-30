@@ -18,6 +18,7 @@ dotenv.config();
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
 const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379', 10);
 const API_URL = process.env.API_URL || 'http://localhost:4000';
+const INTERNAL_SERVICE_TOKEN = process.env.INTERNAL_SERVICE_TOKEN || '';
 const SIGNAL_SERVICE_URL = process.env.SIGNAL_SERVICE_URL || 'http://127.0.0.1:8001';
 
 // Load Rules
@@ -67,7 +68,7 @@ export async function processVitalsReading(envelope: MqttEnvelope<VitalSignsPayl
   // Evaluate through Rule Engine
   const result = ruleEngine.evaluate(subjectId, envelope.payload, features, Date.now());
 
-  if (result.severity !== 'NORMAL') {
+  if (result.severity !== 'NORMAL' && result.shouldEmitAlert !== false) {
     const alert: AlertRecord = {
       id: crypto.randomUUID(),
       subjectId: envelope.subjectId,
@@ -87,7 +88,10 @@ export async function processVitalsReading(envelope: MqttEnvelope<VitalSignsPayl
     // Dispatch to Fastify API
     await fetch(`${API_URL}/internal/telemetry/alert`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(INTERNAL_SERVICE_TOKEN ? { 'X-Internal-Token': INTERNAL_SERVICE_TOKEN } : {}),
+      },
       body: JSON.stringify({ alert }),
     }).catch(() => {});
   }

@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MaterialIcon } from '../ui/MaterialIcon';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { NotificationCenter, AlertNotificationItem } from './NotificationCenter';
+import { KeyboardShortcutsModal } from '../ui/KeyboardShortcutsModal';
+import { audioTelemetry } from '@/utils/audioTelemetry';
 
 interface SubjectOption {
   id: string;
@@ -24,6 +26,7 @@ interface AppTopbarProps {
   onAcknowledgeAlert: (alertId: string) => void;
   onNavigateToAlerts: () => void;
   onToggleMobileSidebar?: () => void;
+  onToggleAudioMute?: () => void;
 }
 
 export const AppTopbar: React.FC<AppTopbarProps> = ({
@@ -41,7 +44,30 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   onToggleMobileSidebar,
 }) => {
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [isMuted, setIsMuted] = useState(audioTelemetry.getMuted());
   const unreadAlertsCount = alerts.filter((a) => !a.acknowledged && a.severity !== 'NORMAL').length;
+
+  const toggleMute = () => {
+    const nextState = !isMuted;
+    setIsMuted(nextState);
+    audioTelemetry.setMuted(nextState);
+  };
+
+  // Keyboard shortcut listener for '?' and 'M'
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      } else if (e.key === 'm' || e.key === 'M') {
+        toggleMute();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMuted]);
 
   return (
     <header className="h-[68px] border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-[#0E1626]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between shrink-0 z-20 transition-colors">
@@ -74,7 +100,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
       </div>
 
       {/* Right: Controls & Status Indicators */}
-      <div className="flex items-center gap-2.5 sm:gap-3.5">
+      <div className="flex items-center gap-2 sm:gap-3">
         {/* Virtual Subject Selector */}
         <div className="hidden lg:flex items-center gap-2 bg-slate-100/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs transition">
           <MaterialIcon name="account_circle" size={16} className="text-brand-600 dark:text-blue-400" />
@@ -92,18 +118,41 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           </select>
         </div>
 
-        {/* Live SSE Stream Indicator */}
+        {/* Live SSE Stream / Offline Demo Mode Pill */}
         <div
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-mono text-[11px] border transition-colors ${
             sseConnected
               ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-              : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
           }`}
-          title={sseConnected ? 'Server-Sent Events aktif (250 Hz telemetri kontinu)' : 'Koneksi telemetri terputus'}
+          title={
+            sseConnected
+              ? 'Terhubung langsung ke Fastify SSE & MQTT (250 Hz)'
+              : 'Mode Simulasi Mandiri (Client 250 Hz Synthesizer Aktif)'
+          }
         >
-          <span className={`w-2 h-2 rounded-full ${sseConnected ? 'bg-emerald-500 animate-ping' : 'bg-rose-500'}`} />
-          <span className="font-bold">{sseConnected ? 'LIVE 250Hz' : 'OFFLINE'}</span>
+          <span
+            className={`w-2 h-2 rounded-full ${
+              sseConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500 animate-pulse'
+            }`}
+          />
+          <span className="font-bold">
+            {sseConnected ? 'BACKEND LIVE' : 'OFFLINE DEMO'}
+          </span>
         </div>
+
+        {/* Global Telemetry Audio Mute Toggle */}
+        <button
+          onClick={toggleMute}
+          className={`p-2 rounded-xl border transition shadow-soft-sm active:scale-95 ${
+            isMuted
+              ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/40 text-rose-500'
+              : 'border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+          }`}
+          title={isMuted ? 'Bungkam Aktif. Klik untuk aktifkan audio beeper (Tekan M)' : 'Audio Beeper Aktif. Klik untuk bungkam (Tekan M)'}
+        >
+          <MaterialIcon name={isMuted ? 'volume_off' : 'volume_up'} size={18} />
+        </button>
 
         {/* Notifications Bell Trigger */}
         <div className="relative">
@@ -112,7 +161,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             className="relative p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition shadow-soft-sm active:scale-95"
             title="Buka Pusat Notifikasi Peringatan"
           >
-            <MaterialIcon name="notifications" size={19} />
+            <MaterialIcon name="notifications" size={18} />
             {unreadAlertsCount > 0 && (
               <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900 animate-pulse">
                 {unreadAlertsCount}
@@ -128,6 +177,15 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
             onViewAllAlerts={onNavigateToAlerts}
           />
         </div>
+
+        {/* Keyboard Shortcuts Help Button */}
+        <button
+          onClick={() => setShortcutsOpen(true)}
+          className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition shadow-soft-sm active:scale-95"
+          title="Buka Daftar Pintasan Keyboard (?)"
+        >
+          <MaterialIcon name="keyboard" size={18} />
+        </button>
 
         {/* Theme Toggle */}
         <ThemeToggle compact />
@@ -149,6 +207,12 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           </div>
         )}
       </div>
+
+      {/* Keyboard Shortcuts Modal */}
+      <KeyboardShortcutsModal
+        isOpen={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </header>
   );
 };

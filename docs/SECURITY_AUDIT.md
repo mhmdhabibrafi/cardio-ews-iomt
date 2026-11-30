@@ -92,27 +92,30 @@ Pemeriksaan status repositori Git (`git status`) dan konfigurasi `.gitignore` me
 
 ---
 
-## 5. AUDIT PROTOKOL BROKER MQTT & TLS
+## 5. AUDIT PROTOKOL BROKER MQTT, TLS, & KEAMANAN INTERNAL
 
 ### 5.1 Enkripsi Jaringan TLS
-Konfigurasi `broker/mosquitto.conf` mengimplementasikan standar keamanan telemetri medis:
-- Port standar MQTT tanpa enkripsi (1883) dinonaktifkan di luar subnet internal.
-- Listener MQTT aman (8883) mewajibkan enkripsi TLS v1.3:
+Konfigurasi [broker/config/mosquitto.conf](file:///d:/TA/broker/config/mosquitto.conf) mengimplementasikan pemisahan listener untuk jaringan edge internal dan kanal terenkripsi TLS:
+- Port `1883`: listener jaringan internal Docker (`net_edge`) dengan `allow_anonymous false`, `password_file /mosquitto/config/password_file` (PBKDF2-SHA512 `$7$`), dan `acl_file /mosquitto/config/acl_file`.
+- Port `8883`: listener MQTT terenkripsi TLS v1.2+:
   ```text
-  listener 8883
-  certfile /mosquitto/config/certs/server.crt
-  keyfile /mosquitto/config/certs/server.key
-  cafile /mosquitto/config/certs/ca.crt
-  require_certificate true
-  tls_version tlsv1.3
+  listener 8883 0.0.0.0
+  cafile /mosquitto/certs/ca.crt
+  certfile /mosquitto/certs/server.crt
+  keyfile /mosquitto/certs/server.key
+  require_certificate false
+  tls_version tlsv1.2
   ```
+- Skrip [scripts/generate_certs.py](file:///d:/TA/scripts/generate_certs.py) menghasilkan sertifikat RSA-2048 (`ca.crt`, `server.crt`, `server.key`) dan `broker/config/password_file` secara lokal; keduanya diabaikan oleh `.gitignore`.
 
-### 5.2 Access Control List (ACL)
-File `broker/aclfile` menerapkan prinsip *least privilege* (hak akses minimal):
-- `allow_anonymous false` (menolak semua koneksi tanpa kredensial).
-- Akun `simulator`: Hanya memiliki izin `write` pada topik `cardio/v1/devices/+/+`.
-- Akun `ingestion`: Hanya memiliki izin `read` pada topik `cardio/v1/devices/#`.
-- Tidak ada pengguna yang diizinkan melakukan bypass topik sistem broker.
+### 5.2 Access Control List (ACL) Least Privilege
+File [broker/config/acl_file](file:///d:/TA/broker/config/acl_file) menerapkan prinsip *least privilege*:
+- `allow_anonymous false` (menolak semua koneksi tanpa autentikasi).
+- Akun `cardio_simulator`: izin `write` hanya pada `cardio/v1/devices/+/{vitals,ecg,status}` dan `read` pada `cardio/v1/simulation/control`.
+- Akun `cardio_ingestion`: izin `read` hanya pada `cardio/v1/devices/+/{vitals,ecg,status}` dan `write` pada `cardio/v1/simulation/control`.
+
+### 5.3 Perlindungan Endpoint Internal Service-to-Service
+Seluruh rute internal API (`/internal/telemetry/vitals`, `/internal/telemetry/ecg`, `/internal/telemetry/alert`, `/internal/simulation/desired-state`) dilengkapi middleware `verifyInternalService` yang memvalidasi header `X-Internal-Token` terhadap `INTERNAL_SERVICE_TOKEN` pada mode produksi/Docker.
 
 ---
 
@@ -121,10 +124,13 @@ File `broker/aclfile` menerapkan prinsip *least privilege* (hak akses minimal):
 Sistem memanfaatkan Ollama lokal untuk interpretasi sinyal tanpa pernah mengirim data telemetri medis ke cloud AI pihak ketiga (OpenAI, Google Cloud, atau Anthropic).
 
 ### 6.1 Analisis Konfigurasi Docker Network
-Pada `docker-compose.yml`, arsitektur multi-tier membagi jaringan menjadi:
-1. `net_iomt`: Khusus Simulator, Mosquitto, dan Ingestion Service.
-2. `net_backend`: Fastify API, Worker, Redis, PostgreSQL, dan Signal Service.
-3. `net_ai`: Jaringan internal khusus untuk komunikasi Worker/LLM-Service dengan kontainer Ollama.
+Pada [docker-compose.yml](file:///d:/TA/docker-compose.yml), arsitektur multi-tier membagi 6 jaringan terisolasi:
+1. `net_front`: Akses antarmuka Dashboard Next.js.
+2. `net_edge`: Khusus Simulator, Mosquitto MQTT Broker, dan Ingestion Service.
+3. `net_app`: Fastify API, Worker, Simulator, Ingestion, Signal Service, dan LLM Service.
+4. `net_data`: Komunikasi basis data PostgreSQL dan Redis.
+5. `net_ai`: Jaringan internal khusus untuk komunikasi API/LLM-Service dengan kontainer Ollama (`internal: true`).
+6. `net_monitoring`: Khusus scraping Prometheus dan visualisasi Grafana.
 
 ```yaml
 networks:
@@ -137,18 +143,8 @@ networks:
 > **Analisis Teknis Air-Gap:**  
 > Opsi `internal: true` pada Docker engine menonaktifkan konfigurasi IP Forwarding dan menghapus default route pada iptables kontainer. Akibatnya, kontainer pada jaringan tersebut secara teknis tidak dapat melakukan request keluar ke alamat IP publik internet, sehingga menjamin kerahasiaan data simulasi pasien virtual.
 
-### 6.2 Integritas Severity Non-Override
-LLM Service (`services/llm-service/src/index.ts`) dirancang secara deterministik sehingga model bahasa besar **DILARANG KERAS** mengubah tingkat keparahan (`severity`) yang telah diputuskan oleh Rule Engine. Prompt sistem dan Zod schema mengunci parameter tersebut:
-```typescript
-// Enforced Constraint: Severity must strictly mirror rule-engine output
-export function buildDeterministicFallback(alert: AlertRecord): LlmExplanationResponse {
-  return {
-    summary: alert.summary,
-    severity: alert.severity, // STRICTLY PRESERVED
-    ...
-  };
-}
-```
+### 6.2 Integritas Severity Non-Override & Audit Hash SHA-256
+LLM Service ([services/llm-service/src/index.ts](file:///d:/TA/services/llm-service/src/index.ts)) yang dipanggil melalui endpoint `POST /ai/explain` dirancang secara deterministik sehingga model bahasa besar **DILARANG KERAS** mengubah tingkat keparahan (`severity`) yang telah diputuskan oleh Rule Engine. Setiap inferensi dicatat pada tabel `llm_explanations` (`GET /ai/audits`) lengkap dengan `inputHash` SHA-256, `validationStatus`, dan `latencyMs`.
 
 ---
 
@@ -159,7 +155,7 @@ Berdasarkan hasil pengujian teknis langsung:
 - Autentikasi Bcrypt: **TERVERIFIKASI (Cost 10)**
 - Role Permissions: **TERVERIFIKASI (RBAC 401/403/200)**
 - Kebocoran Kunci pada Git: **TERVERIFIKASI BERSIH (0 kunci dalam git)**
-- Enkripsi Data in Transit: **TERVERIFIKASI (TLS 1.3 & JWT RS256/HS256)**
+- Enkripsi Data in Transit: **TERVERIFIKASI (TLS v1.2+ pada port 8883, PBKDF2-SHA512 MQTT auth, JWT HS256, & X-Internal-Token)**
 - Isolasi Data AI: **TERVERIFIKASI (Lokal Ollama, Air-Gapped Internal Bridge)**
 
 Sistem dinyatakan aman untuk keperluan pengujian dan demonstrasi prototipe Tugas Akhir S1.
