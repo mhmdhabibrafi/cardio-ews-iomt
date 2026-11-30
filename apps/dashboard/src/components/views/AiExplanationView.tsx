@@ -107,28 +107,26 @@ export const AiExplanationView: React.FC<AiExplanationViewProps> = ({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Penjelasan Naratif Klinis Model AI Lokal (Explainable AI)"
-        subtitle="Inferensi kontekstual terhubung langsung ke backend LocalLlmService, Rule Engine v1.0.0, dan audit hash SHA-256."
-        badge={
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs px-2.5 py-1 rounded-full bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 border border-brand-200 dark:border-brand-800">
-              RUNTIME: {result?.runtimeUsed || (modelType === 'LOCAL_DETERMINISTIC' ? 'DETERMINISTIC_SAFE_FALLBACK' : 'OLLAMA_LOCAL')}
-            </span>
-          </div>
-        }
+        title="Penjelasan Naratif AI Lokal (Explainable AI)"
+        subtitle="Narasi non-diagnostik terhubung ke backend LocalLlmService, Rule Engine v1.0.0, dan audit hash SHA-256."
         actions={
-          <button
-            onClick={() => requestExplanation(modelType)}
-            disabled={isGenerating}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs transition shadow-soft hover:shadow-soft-md disabled:opacity-50"
-          >
-            <MaterialIcon
-              name={isGenerating ? 'progress_activity' : 'refresh'}
-              size={16}
-              className={isGenerating ? 'animate-spin' : ''}
-            />
-            <span>{isGenerating ? 'Memproses Inferensi...' : 'Perbarui Naratif'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <span className="hidden xl:inline-flex font-mono text-[11px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              {result?.runtimeUsed || (modelType === 'LOCAL_DETERMINISTIC' ? 'DETERMINISTIC_SAFE_FALLBACK' : 'OLLAMA_LOCAL')}
+            </span>
+            <button
+              onClick={() => requestExplanation(modelType)}
+              disabled={isGenerating}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs transition shadow-soft hover:shadow-soft-md disabled:opacity-50"
+            >
+              <MaterialIcon
+                name={isGenerating ? 'progress_activity' : 'refresh'}
+                size={16}
+                className={isGenerating ? 'animate-spin' : ''}
+              />
+              <span>{isGenerating ? 'Memproses Inferensi...' : 'Perbarui Naratif'}</span>
+            </button>
+          </div>
         }
       />
 
@@ -269,9 +267,9 @@ export const AiExplanationView: React.FC<AiExplanationViewProps> = ({
               <span className="text-[10px] text-slate-500 block mt-1">Normal: 95–100</span>
             </div>
             <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-              <span className="text-slate-400 block text-[11px] mb-1">Blood Pressure</span>
-              <span className="font-bold text-slate-900 dark:text-slate-100 text-base">{bp}</span>
-              <span className="text-[10px] text-slate-500 block mt-1">mmHg</span>
+              <span className="text-slate-400 block text-[11px] mb-1">Tekanan Darah</span>
+              <span className="font-bold text-slate-900 dark:text-slate-100 text-base">{bp} mmHg</span>
+              <span className="text-[10px] text-slate-500 block mt-1">Normal: 120/80</span>
             </div>
             <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
               <span className="text-slate-400 block text-[11px] mb-1">Kualitas (SQI)</span>
@@ -285,14 +283,18 @@ export const AiExplanationView: React.FC<AiExplanationViewProps> = ({
             <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
               <span className="text-slate-400 block text-[11px] mb-1">HRV RMSSD</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-base">
-                {effectiveFeatures?.rmssdMs != null ? `${effectiveFeatures.rmssdMs} ms` : '—'}
+                {effectiveFeatures?.rmssdMs != null && effectiveFeatures.rmssdMs > 0
+                  ? `${effectiveFeatures.rmssdMs} ms`
+                  : 'Menunggu'}
               </span>
               <span className="text-[10px] text-slate-500 block mt-1">Ambang: &gt; 80 ms</span>
             </div>
             <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
               <span className="text-slate-400 block text-[11px] mb-1">RR Std (SDNN)</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 text-base">
-                {effectiveFeatures?.rrStdMs != null ? `${effectiveFeatures.rrStdMs} ms` : '—'}
+                {effectiveFeatures?.rrStdMs != null && effectiveFeatures.rrStdMs > 0
+                  ? `${effectiveFeatures.rrStdMs} ms`
+                  : 'Menunggu'}
               </span>
               <span className="text-[10px] text-slate-500 block mt-1">Ambang: &gt; 90 ms</span>
             </div>

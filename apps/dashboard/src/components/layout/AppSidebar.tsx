@@ -131,7 +131,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     >
       {/* Sidebar Header: Brand & Collapse Toggle */}
       <div
-        className={`h-[72px] border-b border-slate-200/80 dark:border-slate-800/80 flex items-center shrink-0 ${
+        className={`h-[60px] border-b border-slate-200/80 dark:border-slate-800/80 flex items-center shrink-0 ${
           collapsed ? 'justify-center px-2' : 'justify-between px-4'
         }`}
       >

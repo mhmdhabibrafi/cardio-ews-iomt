@@ -57,7 +57,7 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
       />
 
       {/* Subject Selector Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {subjects.length > 0
           ? subjects.map((subj) => {
               const isSelected = subj.id === selectedSubjectId;
@@ -65,40 +65,42 @@ export const SubjectsView: React.FC<SubjectsViewProps> = ({
                 <div
                   key={subj.id}
                   onClick={() => onSelectSubject(subj.id)}
-                  className={`p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group ${
+                  className={`p-4 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group flex flex-col justify-between ${
                     isSelected
                       ? 'border-brand-500 bg-brand-500/[0.04] dark:bg-brand-500/[0.08] shadow-soft-md ring-2 ring-brand-500/20'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C2E] hover:border-slate-300 dark:hover:border-slate-700 shadow-soft-sm'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-3">
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
-                        isSelected
-                          ? 'bg-brand-600 text-white shadow-soft-sm'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 group-hover:bg-brand-50 dark:group-hover:bg-brand-950/30 group-hover:text-brand-600'
-                      }`}
-                    >
-                      <MaterialIcon name="person" size={20} />
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
+                          isSelected
+                            ? 'bg-brand-600 text-white shadow-soft-sm'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 group-hover:bg-brand-50 dark:group-hover:bg-brand-950/30 group-hover:text-brand-600'
+                        }`}
+                      >
+                        <MaterialIcon name="person" size={20} />
+                      </div>
+                      <span
+                        className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                          isSelected
+                            ? 'bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {subj.id}
+                      </span>
                     </div>
-                    <span
-                      className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                        isSelected
-                          ? 'bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {subj.id}
-                    </span>
-                  </div>
 
-                  <div className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate mb-1">
-                    {subj.name || `Subjek ${subj.id}`}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1.5">
-                    <span>{subj.age ? `${subj.age} thn` : '58 thn'}</span>
-                    <span>&bull;</span>
-                    <span>{subj.gender || 'Laki-laki'}</span>
+                    <div className="font-bold text-[13px] text-slate-900 dark:text-slate-100 leading-snug mb-1">
+                      {subj.name || `Subjek ${subj.id}`}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1.5">
+                      <span>{subj.age ? `${subj.age} thn` : '58 thn'}</span>
+                      <span>&bull;</span>
+                      <span>{subj.gender || 'Laki-laki'}</span>
+                    </div>
                   </div>
 
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between font-mono text-[11px]">

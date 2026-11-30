@@ -3,6 +3,9 @@ const path = require('path');
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  devIndicators: {
+    position: 'bottom-right',
+  },
   transpilePackages: [
     '@cardio-ews/shared-types',
     '@cardio-ews/validation',

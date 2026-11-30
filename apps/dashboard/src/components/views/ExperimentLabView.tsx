@@ -106,11 +106,11 @@ export const ExperimentLabView: React.FC<ExperimentLabViewProps> = ({
             <select
               value={selectedScenario}
               onChange={(e) => setSelectedScenario(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs font-mono focus:outline-none focus:border-brand-500"
+              className="w-full pl-3 pr-7 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-[11px] font-mono focus:outline-none focus:border-brand-500 truncate"
             >
               {scenarios.map((sc) => (
                 <option key={sc.id} value={sc.id}>
-                  {sc.id} - {sc.name}
+                  {sc.id.split('_')[0]} · {sc.name.replace(/^SC\d+\.\s*/, '')}
                 </option>
               ))}
               {scenarios.length === 0 && (

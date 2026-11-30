@@ -78,10 +78,10 @@ export const SimulationControlView: React.FC<SimulationControlViewProps> = ({
   const scenarioIcons: Record<string, string> = {
     SC01_NORMAL: 'check_circle',
     SC02_TACHYCARDIA: 'speed',
-    SC03_BRADYCARDIA: 'pause_circle',
+    SC03_BRADYCARDIA: 'trending_down',
     SC04_TACHYCARDIA_DESATURATION: 'error',
     SC05_IRREGULAR_RHYTHM: 'monitor_heart',
-    SC06_HYPOTENSION_TACHYPNEA: 'trending_down',
+    SC06_HYPOTENSION_TACHYPNEA: 'warning',
     SC07_POOR_ECG_QUALITY: 'bolt',
     SC08_NETWORK_DISTURBANCE: 'wifi_off',
     SC09_PROGRESSIVE_DETERIORATION: 'warning',
@@ -89,11 +89,11 @@ export const SimulationControlView: React.FC<SimulationControlViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
       <PageHeader
-        title="Simulation Control Center"
-        subtitle="Pusat kendali eksperimental pemodelan telemetri 10 skenario fisiologis IoMT kontinu."
+        title="Pusat Kendali Simulasi IoMT"
+        subtitle="Kendali eksperimental pemodelan telemetri 10 skenario fisiologis pasien kardiovaskular."
         badge={<StatusBadge status={simStatus} label={`STATUS: ${simStatus}`} />}
       />
 
@@ -227,6 +227,10 @@ export const SimulationControlView: React.FC<SimulationControlViewProps> = ({
                         className={`font-bold ${
                           sc.groundTruth === 'NORMAL'
                             ? 'text-emerald-600 dark:text-emerald-400'
+                            : sc.groundTruth === 'WARNING'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : sc.groundTruth === 'DATA_UNRELIABLE'
+                            ? 'text-purple-600 dark:text-purple-400'
                             : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >

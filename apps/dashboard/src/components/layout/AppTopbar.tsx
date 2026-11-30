@@ -70,28 +70,28 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
   }, [isMuted]);
 
   return (
-    <header className="h-[68px] border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-[#0E1626]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between shrink-0 z-20 transition-colors">
-      {/* Left: Mobile Toggle + Clean Breadcrumb Navigation */}
-      <div className="flex items-center gap-3">
+    <header className="h-[60px] border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0E1626]/95 backdrop-blur-md px-4 sm:px-5 flex items-center justify-between gap-3 shrink-0 z-20 transition-colors">
+      {/* Left: Mobile Toggle + Clean Single-line Breadcrumb */}
+      <div className="flex items-center gap-2.5 min-w-0">
         {onToggleMobileSidebar && (
           <button
             onClick={onToggleMobileSidebar}
-            className="md:hidden p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            className="md:hidden p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0"
             aria-label="Buka Navigasi"
           >
-            <MaterialIcon name="menu" size={22} />
+            <MaterialIcon name="menu" size={20} />
           </button>
         )}
 
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-slate-500 dark:text-slate-400 font-medium">
-          <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-semibold">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap overflow-hidden">
+          <div className="hidden sm:flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-semibold shrink-0">
             <MaterialIcon name="monitor_heart" size={16} className="text-brand-600 dark:text-blue-400" />
             <span>Cardio-EWS</span>
           </div>
           {breadcrumbs.map((b, i) => (
             <React.Fragment key={i}>
-              <span className="text-slate-300 dark:text-slate-600">/</span>
-              <span className={i === breadcrumbs.length - 1 ? 'font-bold text-slate-900 dark:text-white' : ''}>
+              <span className={`text-slate-300 dark:text-slate-600 ${i === 0 ? 'hidden sm:inline' : ''}`}>/</span>
+              <span className={`truncate ${i === breadcrumbs.length - 1 ? 'font-bold text-slate-900 dark:text-white' : 'hidden xl:inline'}`}>
                 {b}
               </span>
             </React.Fragment>
@@ -100,19 +100,18 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
       </div>
 
       {/* Right: Controls & Status Indicators */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* Virtual Subject Selector */}
-        <div className="hidden lg:flex items-center gap-2 bg-slate-100/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs transition">
-          <MaterialIcon name="account_circle" size={16} className="text-brand-600 dark:text-blue-400" />
-          <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium">Subjek:</span>
+      <div className="flex items-center gap-2 shrink-0">
+        {/* Compact Virtual Subject Selector */}
+        <div className="hidden lg:flex items-center gap-1.5 bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs transition max-w-[230px]">
+          <MaterialIcon name="account_circle" size={15} className="text-brand-600 dark:text-blue-400 shrink-0" />
           <select
             value={selectedSubjectId}
             onChange={(e) => onSelectSubject(e.target.value)}
-            className="bg-transparent text-slate-900 dark:text-slate-100 font-mono font-semibold focus:outline-none cursor-pointer text-xs"
+            className="bg-transparent text-slate-900 dark:text-slate-100 font-mono font-semibold focus:outline-none cursor-pointer text-[11px] truncate max-w-[185px]"
           >
             {subjects.map((s) => (
               <option key={s.id} value={s.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                {s.id} - {s.name}
+                {s.id} · {s.name}
               </option>
             ))}
           </select>
@@ -120,7 +119,7 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
 
         {/* Live SSE Stream / Offline Demo Mode Pill */}
         <div
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-mono text-[11px] border transition-colors ${
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-mono text-[11px] border whitespace-nowrap shrink-0 transition-colors ${
             sseConnected
               ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
               : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
@@ -132,12 +131,12 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({
           }
         >
           <span
-            className={`w-2 h-2 rounded-full ${
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
               sseConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500 animate-pulse'
             }`}
           />
           <span className="font-bold">
-            {sseConnected ? 'BACKEND LIVE' : 'OFFLINE DEMO'}
+            {sseConnected ? 'LIVE 250Hz' : 'DEMO LOKAL'}
           </span>
         </div>
 

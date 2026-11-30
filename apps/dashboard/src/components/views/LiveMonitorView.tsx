@@ -75,11 +75,11 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
       <PageHeader
-        title={`Stasiun Pemantauan Klinis: ${selectedSubjectId}`}
-        subtitle="Visualisasi osiloskop elektrokardiogram 250 Hz dan 6 kartu tanda vital waktu-nyata."
+        title={`Pantau Klinis Langsung: ${selectedSubjectId}`}
+        subtitle="Osiloskop EKG 1-sadapan 250 Hz dan telemetri 6 parameter tanda vital ruang pemulihan non-ICU."
         badge={
           <div className="flex items-center gap-2">
             <StatusBadge status={simStatus} label={`STATUS: ${simStatus}`} />
@@ -94,30 +94,30 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
             className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-xs transition shadow-soft-sm"
           >
             <MaterialIcon name="speed" size={16} />
-            <span>Kontrol Simulasi Lengkap</span>
+            <span>Kontrol Simulasi</span>
           </button>
         }
       />
 
-      {/* Bedside Patient Profile Card */}
-      <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C2E] shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 border border-brand-200 dark:border-brand-800 flex items-center justify-center shrink-0">
-            <MaterialIcon name="person" size={26} />
+      {/* Compact Bedside Patient Profile Card */}
+      <div className="px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C2E] shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 border border-brand-200 dark:border-brand-800 flex items-center justify-center shrink-0">
+            <MaterialIcon name="person" size={22} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-heading font-bold text-base text-slate-900 dark:text-slate-100">
+              <h3 className="font-heading font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100">
                 {subjectMeta.name}
               </h3>
-              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-full bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300">
+              <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300">
                 {subjectMeta.id}
               </span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-medium">
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-medium">
                 {subjectMeta.room}
               </span>
             </div>
-            <div className="mt-1 flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+            <div className="mt-0.5 flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
               <span>{subjectMeta.age} Tahun &bull; {subjectMeta.gender}</span>
               <span className="hidden sm:inline">&bull;</span>
               <span className="font-medium text-slate-700 dark:text-slate-300">Dx: {subjectMeta.diagnosis}</span>
@@ -129,7 +129,7 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
 
         <div className="flex items-center gap-3 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 dark:border-slate-800">
           <div className="text-right font-mono text-xs">
-            <div className="text-[10px] text-slate-400 uppercase tracking-wider">Perangkat IoMT</div>
+            <div className="text-[10px] text-slate-400 uppercase tracking-wider">Node IoMT</div>
             <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 justify-end">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               <span>{subjectMeta.deviceId}</span>
@@ -140,13 +140,13 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
 
       {/* Quick Scenario Switcher Strip */}
       {onQuickScenarioChange && (
-        <div className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C2E] shadow-soft-sm flex items-center justify-between gap-3 overflow-x-auto">
-          <div className="flex items-center gap-2 shrink-0 text-xs font-bold text-slate-700 dark:text-slate-300">
+        <div className="px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C2E] shadow-soft-sm flex items-center justify-between gap-3 overflow-x-auto">
+          <div className="flex items-center gap-1.5 shrink-0 text-xs font-bold text-slate-700 dark:text-slate-300">
             <MaterialIcon name="speed" size={16} className="text-brand-600 dark:text-brand-400" />
-            <span className="hidden sm:inline">Uji Skenario:</span>
+            <span className="hidden sm:inline">Uji Cepat:</span>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
             {quickScenarios.map((sc) => {
               const isActive = activeScenario === sc.id;
               return (
@@ -170,10 +170,10 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
 
       {/* Active Crisis Alert Banner */}
       {currentAlert && (
-        <div className="p-4 sm:p-5 rounded-2xl border border-rose-400 dark:border-rose-700/80 bg-rose-50/70 dark:bg-rose-950/40 shadow-glow-critical flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-pulse-subtle">
+        <div className="p-4 rounded-2xl border border-rose-400 dark:border-rose-700/80 bg-rose-50/70 dark:bg-rose-950/40 shadow-glow-critical flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-pulse-subtle">
           <div className="flex items-start sm:items-center gap-3.5">
             <div className="p-2.5 rounded-xl bg-rose-600 text-white shrink-0 shadow-soft">
-              <MaterialIcon name="error" size={24} filled className="animate-bounce" />
+              <MaterialIcon name="error" size={22} filled className="animate-bounce" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -193,10 +193,10 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               onClick={() => setAckModalOpen(true)}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs uppercase tracking-wider transition shadow-soft flex items-center justify-center gap-2 active:scale-95"
+              className="w-full sm:w-auto px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs uppercase tracking-wider transition shadow-soft flex items-center justify-center gap-2 active:scale-95"
             >
               <MaterialIcon name="check_circle" size={16} />
-              <span>Acknowledge Alert</span>
+              <span>Konfirmasi Peringatan</span>
             </button>
           </div>
         </div>
@@ -206,7 +206,7 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
       <EcgMonitor
         samples={ecgSamples}
         samplingRate={250}
-        height={260}
+        height={220}
         signalQuality={currentVitals?.signalQuality || 'good'}
         leadStatus={currentVitals?.deviceStatus === 'OFFLINE' ? 'DISCONNECTED' : 'ATTACHED'}
         heartRate={currentVitals?.heartRate}
@@ -216,9 +216,9 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
       />
 
       {/* Vital Signs Grid (6 Dynamic Medical Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3.5">
         <VitalSignCard
-          label="Heart Rate"
+          label="Denyut Jantung"
           value={currentVitals?.heartRate}
           unit="bpm"
           normalRange="60 - 100"
@@ -234,11 +234,11 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
         />
 
         <VitalSignCard
-          label="SpO2"
+          label="Saturasi O₂ (SpO2)"
           value={currentVitals?.spO2}
           unit="%"
           normalRange="95 - 100"
-          iconName="bolt"
+          iconName="water_drop"
           status={
             currentVitals?.spO2 < 92
               ? currentVitals?.spO2 < 88
@@ -246,15 +246,15 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
                 : 'WARNING'
               : 'NORMAL'
           }
-          trend={currentVitals?.spO2 < 92 ? 'down' : 'stable'}
+          trend={currentVitals?.spO2 < 94 ? 'down' : 'stable'}
         />
 
         <VitalSignCard
-          label="Respiration"
+          label="Laju Napas"
           value={currentVitals?.respiratoryRate}
           unit="rpm"
           normalRange="12 - 20"
-          iconName="speed"
+          iconName="air"
           status={
             currentVitals?.respiratoryRate > 24 || currentVitals?.respiratoryRate < 10
               ? currentVitals?.respiratoryRate > 28 || currentVitals?.respiratoryRate < 8
@@ -262,10 +262,11 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
                 : 'WARNING'
               : 'NORMAL'
           }
+          trend={currentVitals?.respiratoryRate > 20 ? 'up' : currentVitals?.respiratoryRate < 12 ? 'down' : 'stable'}
         />
 
         <VitalSignCard
-          label="Blood Pressure"
+          label="Tekanan Darah"
           value={
             currentVitals?.systolicBp && currentVitals?.diastolicBp
               ? `${currentVitals.systolicBp}/${currentVitals.diastolicBp}`
@@ -281,14 +282,15 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
               ? 'WARNING'
               : 'NORMAL'
           }
+          trend={currentVitals?.systolicBp > 140 ? 'up' : currentVitals?.systolicBp < 100 ? 'down' : 'stable'}
         />
 
         <VitalSignCard
-          label="Temperature"
+          label="Suhu Tubuh"
           value={currentVitals?.bodyTemperature}
           unit="°C"
           normalRange="36.5 - 37.5"
-          iconName="monitoring"
+          iconName="thermostat"
           status={
             currentVitals?.bodyTemperature > 38.5 || currentVitals?.bodyTemperature < 35.0
               ? 'CRITICAL'
@@ -296,13 +298,14 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
               ? 'WARNING'
               : 'NORMAL'
           }
+          trend={currentVitals?.bodyTemperature > 37.5 ? 'up' : currentVitals?.bodyTemperature < 36.0 ? 'down' : 'stable'}
         />
 
         <VitalSignCard
-          label="Signal Quality"
+          label="Kualitas Sinyal"
           value={currentVitals?.signalQuality ? currentVitals.signalQuality.toUpperCase() : 'GOOD'}
           unit="SQI"
-          normalRange="good / fair"
+          normalRange="GOOD / FAIR"
           iconName="sensors"
           status={
             currentVitals?.signalQuality === 'unreliable'
@@ -311,6 +314,7 @@ export const LiveMonitorView: React.FC<LiveMonitorViewProps> = ({
               ? 'WARNING'
               : 'NORMAL'
           }
+          trend={currentVitals?.signalQuality === 'unreliable' || currentVitals?.signalQuality === 'poor' ? 'down' : 'stable'}
         />
       </div>
 

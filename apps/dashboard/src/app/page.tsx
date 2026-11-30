@@ -658,7 +658,16 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex flex-1 min-h-0 bg-[#F7F9FC] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
+    <div className="flex flex-col flex-1 min-h-0 bg-[#F7F9FC] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
+      {/* Subtle Theme-Aware Clinical Disclaimer Banner */}
+      <div className="bg-amber-50/90 dark:bg-amber-950/30 border-b border-amber-200/80 dark:border-amber-500/20 text-amber-800 dark:text-amber-300/90 text-[11px] py-1 px-4 text-center font-medium tracking-wide flex items-center justify-center gap-2 select-none shrink-0">
+        <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse" />
+        <span className="truncate">
+          PROTOTIPE PENELITIAN · DATA SIMULASI IoMT · BUKAN PERANGKAT MEDIS RESMI ATAU DIAGNOSIS KLINIS
+        </span>
+      </div>
+
+      <div className="flex flex-1 min-h-0 overflow-hidden">
       {/* Sidebar */}
       <AppSidebar
         activeTab={activeTab}
@@ -700,7 +709,7 @@ export default function DashboardPage() {
         />
 
         {/* Workspace Sub-Navigation Strip */}
-        <div className="border-b border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-[#0E1626]/70 backdrop-blur-sm px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
+        <div className="border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-[#0E1626]/80 backdrop-blur-sm px-4 sm:px-5 lg:px-6 py-1.5 flex items-center gap-1.5 overflow-x-auto shrink-0">
           {workspaceSubtabs[activeWorkspace].map((sub) => {
             const isSubActive = activeTab === sub.id;
             return (
@@ -708,13 +717,13 @@ export default function DashboardPage() {
                 key={sub.id}
                 id={`subtab-${sub.id}`}
                 onClick={() => setActiveTab(sub.id)}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                   isSubActive
                     ? 'bg-brand-600 text-white shadow-soft-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
-                <MaterialIcon name={sub.icon} size={16} filled={isSubActive} />
+                <MaterialIcon name={sub.icon} size={15} filled={isSubActive} />
                 <span>{sub.label}</span>
                 {sub.badge !== undefined && sub.badge > 0 && (
                   <span
@@ -731,7 +740,7 @@ export default function DashboardPage() {
         </div>
 
         {/* View Content Main Scrollable Container */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-12 space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6 pb-10 space-y-5">
           {activeTab === 'overview' && (
             <OverviewView
               subjectsCount={subjects.length || 5}
@@ -856,6 +865,7 @@ export default function DashboardPage() {
             <SettingsView rules={rules} />
           )}
         </main>
+      </div>
       </div>
     </div>
   );

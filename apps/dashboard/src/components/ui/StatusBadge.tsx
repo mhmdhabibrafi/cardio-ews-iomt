@@ -49,8 +49,13 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
     case 'WARNING':
     case 'DEGRADED':
     case 'PAUSED':
+    case 'FALLBACK_MODE':
       colorClasses = 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60';
       iconName = 'warning';
+      break;
+    case 'STANDBY':
+      colorClasses = 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60';
+      iconName = 'schedule';
       break;
     case 'CRITICAL':
       colorClasses = 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700/80 shadow-glow-critical';

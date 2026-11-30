@@ -67,10 +67,10 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       </div>
 
       {(trend || subtitle) && (
-        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs">
+        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-xs">
           {trend && (
             <span
-              className={`inline-flex items-center gap-1 font-mono font-medium ${
+              className={`inline-flex items-center gap-1 font-mono font-medium shrink-0 ${
                 trend.neutral
                   ? 'text-slate-500 dark:text-slate-400'
                   : trend.positive
@@ -84,7 +84,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
             </span>
           )}
           {subtitle && (
-            <span className="text-slate-400 dark:text-slate-500 truncate text-[11px]">
+            <span className="text-slate-400 dark:text-slate-500 truncate text-[11px] text-right">
               {subtitle}
             </span>
           )}

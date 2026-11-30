@@ -26,11 +26,6 @@ export default function RootLayout({
       <body className="antialiased h-screen overflow-hidden bg-[#F7F9FC] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
         <ThemeProvider>
           <ToastProvider>
-            {/* Permanent Clinical Disclaimer Banner */}
-            <div className="bg-amber-500/10 dark:bg-amber-500/15 border-b border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs py-1.5 px-4 text-center font-medium tracking-wide flex items-center justify-center gap-2 select-none z-50 shrink-0">
-              <span className="inline-block w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse"></span>
-              <span>PROTOTIPE PENELITIAN. DATA SIMULASI IoMT. BUKAN PERANGKAT MEDIS RESMI ATAU DIAGNOSIS KLINIS.</span>
-            </div>
             <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
               {children}
             </div>

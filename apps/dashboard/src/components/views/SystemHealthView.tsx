@@ -92,16 +92,35 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
+  const hasOffline = services.some((s) => s.status === 'OFFLINE');
+  const hasFallback = services.some((s) => s.status === 'FALLBACK_MODE' || s.status === 'STANDBY');
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Pemantauan Infrastruktur Sistem (System Health)"
-        subtitle="Status operasional topologi layanan mikro, perutean antrean pesan, basis data, dan mesin inferensi."
+        title="Kesehatan Infrastruktur Sistem"
+        subtitle="Status operasional layanan mikro, pemrosesan sinyal EKG, mesin aturan, dan runtime LLM lokal."
         badge={
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span className="font-mono text-xs text-emerald-600 dark:text-emerald-400 font-bold">
-              SEMUA LAYANAN OPERASIONAL
+            <span
+              className={`w-2 h-2 rounded-full animate-pulse ${
+                hasOffline ? 'bg-rose-500' : hasFallback ? 'bg-amber-500' : 'bg-emerald-500'
+              }`}
+            />
+            <span
+              className={`font-mono text-xs font-bold ${
+                hasOffline
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : hasFallback
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              {hasOffline
+                ? 'TERDAPAT LAYANAN OFFLINE'
+                : hasFallback
+                ? 'LAYANAN INTI AKTIF (MODE FALLBACK)'
+                : 'SEMUA LAYANAN OPERASIONAL'}
             </span>
           </div>
         }
@@ -129,19 +148,19 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111C2E] shadow-soft hover:shadow-soft-md transition flex flex-col justify-between"
           >
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 border border-brand-200 dark:border-brand-800 flex items-center justify-center">
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 border border-brand-200 dark:border-brand-800 flex items-center justify-center shrink-0">
                     <MaterialIcon name="dns" size={20} />
                   </div>
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900 dark:text-slate-100">{srv.name}</h4>
-                    <span className="text-[10px] text-slate-400 font-mono block">
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-sm text-slate-900 dark:text-slate-100 leading-snug">{srv.name}</h4>
+                    <span className="text-[10px] text-slate-400 font-mono block truncate mt-0.5">
                       {srv.category || 'Microservice'}
                     </span>
                   </div>
                 </div>
-                <StatusBadge status="NORMAL" label={srv.status || 'UP'} />
+                <StatusBadge status={srv.status || 'UP'} label={srv.status || 'UP'} size="sm" className="shrink-0" />
               </div>
 
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
@@ -150,10 +169,18 @@ export const SystemHealthView: React.FC<SystemHealthViewProps> = ({
             </div>
 
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between font-mono text-[11px] text-slate-500 dark:text-slate-400">
-              <span>Port: {srv.port || 'TCP'}</span>
-              <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold">
+              <span>Port: {srv.port || 'Internal'}</span>
+              <span
+                className={`flex items-center gap-1 font-bold ${
+                  srv.status === 'OFFLINE'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : srv.status === 'FALLBACK_MODE'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
                 <MaterialIcon name="speed" size={14} />
-                <span>{srv.latency || '8 ms'}</span>
+                <span>{srv.latency || '1 ms'}</span>
               </span>
             </div>
           </div>
