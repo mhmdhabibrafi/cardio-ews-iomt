@@ -2,7 +2,7 @@
 ## Cardio-EWS: Prototipe Sistem Pendukung Peringatan Dini Kardiovaskular Berbasis IoMT
 
 **Judul Penelitian:**  
-*"Implementasi Sistem Pendukung Peringatan Dini Penurunan Kondisi Klinis Kardiovaskular Berbasis Internet of Medical Things melalui Integrasi Elektrokardiogram Satu Sadapan, Tanda Vital, dan Inferensi Model Bahasa Besar Lokal dengan Pelindungan Data."*
+*"Rancang Bangun Sistem Informasi Peringatan Dini Pasien Kardiovaskular Non-ICU Berbasis IoMT dengan Rule Engine dan Local LLM."*
 
 ---
 

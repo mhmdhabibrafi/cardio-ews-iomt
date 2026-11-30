@@ -206,7 +206,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ apiUrl, experiments, t
                   PROGRAM STUDI SISTEM INFORMASI &bull; TUGAS AKHIR SARJANA 2026
                 </div>
                 <div className="text-xs font-mono text-slate-600 mt-1">
-                  LEMBAR EVALUASI DAN HASIL PENGUJIAN SISTEM DUKUNGAN PERINGATAN DINI KARDIOVASKULAR (CARDIO-EWS)
+                  RANCANG BANGUN SISTEM INFORMASI PERINGATAN DINI PASIEN KARDIOVASKULAR NON-ICU BERBASIS IoMT DENGAN RULE ENGINE DAN LOCAL LLM (CARDIO-EWS)
                 </div>
               </div>
 
